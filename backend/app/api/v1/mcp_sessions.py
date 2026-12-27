@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import timedelta
+from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field
@@ -27,6 +28,7 @@ from app.core.security import create_access_token, verify_mcp_service_token
 from app.database import get_db
 from app.models.mcp_session import McpSession
 from app.models.user import User
+from app.schemas.integer_limits import output_range
 from app.services import audit_log
 from app.services import mcp_session_service as sessions
 from app.services.permission_service import PermissionService
@@ -50,7 +52,7 @@ class McpSessionRefresh(BaseModel):
 class McpSessionTokens(BaseModel):
     access_token: str
     token_type: str = "bearer"  # noqa: S105 -- the OAuth token type, not a secret
-    expires_in: int
+    expires_in: Annotated[int, output_range(0, sessions.ACCESS_TOKEN_MINUTES * 60)]
     refresh_token: str
     scope: str
 

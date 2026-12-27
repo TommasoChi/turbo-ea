@@ -232,7 +232,7 @@
       "dtd_forbidden": "El archivo contiene una declaración DOCTYPE o de entidad, lo cual no está permitido.",
       "xml_invalid": "El archivo no es un XML bien formado.",
       "wrong_root": "El archivo no es un modelo ArchiMate Exchange.",
-      "too_large": "El archivo supera los 5 MB.",
+      "too_large": "El archivo supera los 10 MiB.",
       "no_view": "El modelo no tiene ninguna vista que editar.",
       "unknown_element_type": "Tipo de elemento desconocido en «{{ref}}».",
       "unknown_relationship_type": "Tipo de relación desconocido en «{{ref}}».",
@@ -247,7 +247,7 @@
     "issueCount_one": "{{count}} problema encontrado",
     "issueCount_other": "{{count}} problemas encontrados",
     "codes": {
-      "too_large": "El modelo supera los 5 MB.",
+      "too_large": "El modelo supera los 10 MiB.",
       "xml_invalid": "El modelo no es un XML bien formado.",
       "dtd_forbidden": "No se permiten las declaraciones DOCTYPE ni de entidad.",
       "wrong_root": "El elemento raíz no es un modelo ArchiMate.",

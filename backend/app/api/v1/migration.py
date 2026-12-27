@@ -43,6 +43,7 @@ import logging
 import uuid
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Annotated
 
 from fastapi import (
     APIRouter,
@@ -66,6 +67,9 @@ from app.database import async_session, get_db
 from app.models.card_type import CardType
 from app.models.migration import Migration, StagedRecord
 from app.models.user import User
+from app.schemas.integer_limits import OutputCount, OutputNonNegativeInt32, output_range
+from app.schemas.payload_sizes import MAX_SNAPSHOT_BYTES
+from app.schemas.string_limits import SerializedTimestamp, SerializedUUID, documented_length
 from app.services import audit_log
 from app.services.deferred_authorization import (
     _authorize_job,
@@ -114,34 +118,34 @@ class SourceOut(BaseModel):
 
 
 class MigrationOut(BaseModel):
-    id: str
-    name: str
-    source_type: str
-    status: str
-    file_hash: str
-    file_size: int | None
-    snapshot_version: str | None
+    id: SerializedUUID
+    name: Annotated[str, documented_length(255)]
+    source_type: Annotated[str, documented_length(20)]
+    status: Annotated[str, documented_length(20)]
+    file_hash: Annotated[str, documented_length(64)]
+    file_size: OutputCount | None
+    snapshot_version: Annotated[str, documented_length(32)] | None
     stats: dict | None
     metamodel_diff: dict | None
     field_mappings: dict | None
     error_message: str | None
     parsed_at: str | None
     applied_at: str | None
-    created_at: str | None
-    updated_at: str | None
+    created_at: SerializedTimestamp | None
+    updated_at: SerializedTimestamp | None
 
 
 class StagedRecordOut(BaseModel):
-    id: str
-    entity_kind: str
+    id: SerializedUUID
+    entity_kind: Annotated[str, documented_length(30)]
     source_id: str
-    source_type: str
+    source_type: Annotated[str, documented_length(20)]
     card_type_key: str | None
-    action: str
-    status: str
+    action: Annotated[str, documented_length(20)]
+    status: Annotated[str, documented_length(20)]
     diff: dict | None
     error_message: str | None
-    target_id: str | None
+    target_id: SerializedUUID | None
     # Human-readable label for the row — card name for ``card``, field
     # label for ``metamodel_field``, user display-name for ``user``,
     # etc. Computed server-side from ``source_data`` so the response
@@ -152,9 +156,9 @@ class StagedRecordOut(BaseModel):
 
 class PreviewPage(BaseModel):
     items: list[StagedRecordOut]
-    total: int
-    offset: int
-    limit: int
+    total: OutputCount
+    offset: OutputNonNegativeInt32
+    limit: Annotated[int, output_range(1, 10_000)]
 
 
 def _migration_to_out(m: Migration) -> MigrationOut:
@@ -350,11 +354,20 @@ def _mapped_field_count(mappings: dict | None) -> int:
     return sum(len(v) for v in (mappings or {}).values() if isinstance(v, dict))
 
 
-@router.post("/upload", response_model=MigrationOut, status_code=201)
+@router.post(
+    "/upload",
+    response_model=MigrationOut,
+    status_code=201,
+    responses={413: {"description": "Snapshot exceeds the upload size limit"}},
+)
 async def upload_snapshot(
     background_tasks: BackgroundTasks,
-    source_key: str = Form(..., description="Registered source adapter key (e.g. 'leanix')"),
-    name: str = Form(...),
+    source_key: str = Form(
+        ...,
+        description="Registered source adapter key (e.g. 'leanix')",
+        json_schema_extra={"maxLength": 20},
+    ),
+    name: str = Form(..., json_schema_extra={"maxLength": 255}),
     file: UploadFile = File(...),
     include_archived: bool = Form(False),
     db: AsyncSession = Depends(get_db),
@@ -367,7 +380,9 @@ async def upload_snapshot(
     except KeyError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
-    raw = await file.read()
+    raw = await file.read(MAX_SNAPSHOT_BYTES + 1)
+    if len(raw) > MAX_SNAPSHOT_BYTES:
+        raise HTTPException(413, f"Snapshot exceeds {MAX_SNAPSHOT_BYTES} bytes")
     if not raw:
         raise HTTPException(status_code=400, detail="Empty snapshot file")
     if not source.validate_payload(raw[:16]):
@@ -432,7 +447,7 @@ async def upload_snapshot(
 
 @router.get("", response_model=list[MigrationOut])
 async def list_migrations(
-    source_type: str | None = Query(None),
+    source_type: str | None = Query(None, max_length=20),
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ) -> list[MigrationOut]:
@@ -458,10 +473,12 @@ async def get_migration(
 @router.get("/{migration_id}/preview", response_model=PreviewPage)
 async def preview_migration(
     migration_id: uuid.UUID,
-    entity_kind: str = Query("card", description="card / relation / tag / ..."),
+    entity_kind: str = Query("card", max_length=30, description="card / relation / tag / ..."),
     card_type_key: str | None = Query(None),
-    action: str | None = Query(None, description="filter by action: create/update/skip/conflict"),
-    offset: int = Query(0, ge=0),
+    action: str | None = Query(
+        None, max_length=20, description="filter by action: create/update/skip/conflict"
+    ),
+    offset: int = Query(0, ge=0, le=2**31 - 1),
     # Big LeanIX exports can stage thousands of rows in a single bucket
     # (the demo snapshot lands 272 ``metamodel_field`` rows; real
     # customer tenants land tens of thousands of ``card`` rows). The

@@ -92,41 +92,6 @@ jobs:
           ignore-unfixed: true
           trivyignores: .github/trivy-allowlist
 
-      # Docker Scout — second-opinion scanner. Observe-only here too.
-      # Gated on the `DOCKERHUB_PAT` secret (Scout cannot run anonymously);
-      # see the rationale in docker-publish.yml, including why this is the one
-      # step that carries `continue-on-error` and why a warning step follows it.
-      - name: Docker Scout CVE scan
-        id: scout
-        if: always() && env.DOCKERHUB_PAT != ''
-        continue-on-error: true
-        env:
-          DOCKERHUB_PAT: ${{ secrets.DOCKERHUB_PAT }}
-        uses: docker/scout-action@b265cd48f8a1451d2680815b3e8dc4ed65ee16e7 # v1.30.0
-        with:
-          command: cves
-          image: ghcr.io/${{ steps.repo.outputs.lower }}/${{ matrix.image }}:latest
-          only-severities: critical,high
-          sarif-file: scout-${{ matrix.image }}.sarif
-          exit-code: false
-          summary: true
-          dockerhub-user: ${{ secrets.DOCKERHUB_USER }}
-          dockerhub-password: ${{ secrets.DOCKERHUB_PAT }}
-
-      - name: Warn when Docker Scout did not complete
-        if: always() && steps.scout.outcome == 'failure'
-        env:
-          IMAGE: ${{ matrix.image }}
-        run: |
-          echo "::warning title=Docker Scout did not complete::${IMAGE}: the Scout step failed, so this run uploaded no Scout result for this image. Trivy's result and the gate are not affected."
-
-      - name: Upload Docker Scout SARIF to Security tab
-        if: always() && hashFiles(format('scout-{0}.sarif', matrix.image)) != ''
-        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
-        with:
-          sarif_file: scout-${{ matrix.image }}.sarif
-          category: daily-scout-${{ matrix.image }}
-
       # Does this image carry a HIGH/CRITICAL that Alpine has ALREADY fixed?
       # `ignore-unfixed: true` is deliberate and differs from the observe step
       # above: observe keeps `false` so zero-days stay visible, but rebuilding

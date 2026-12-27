@@ -27,6 +27,7 @@ from app.schemas.archimate_version import (
     collect_version_query,
     resolve_version_query,
 )
+from app.schemas.payload_sizes import XmlInput
 from app.services.archimate.ldv_creation import (
     check_ldv_submission,
     create_ldv_diagram,
@@ -154,7 +155,7 @@ async def create_dependency_view_diagram(
 
 
 class ValidateBody(BaseModel):
-    xml: str
+    xml: XmlInput
 
 
 @router.post("/validate")

@@ -26,6 +26,7 @@ release, so `--version 2.141.0` installs the `2.141.0` images.
 | `ingress.enabled` | no | Route the whole host to the edge nginx Service |
 | `mcp.enabled` | no | Deploy the MCP server at `<publicUrl>/mcp` |
 | `backend.persistence.*` | no | PVC for `/app/data` (extensions, uploads) |
+| `backend.rateLimitEnabled` | no | Keep backend SlowAPI limits enabled (default `true`). Set to `false` only with equivalent external limits on all protected routes, including internal MCP calls. |
 
 Cloud starting points: [`examples/values-aws.yaml`](examples/values-aws.yaml),
 [`examples/values-azure.yaml`](examples/values-azure.yaml),

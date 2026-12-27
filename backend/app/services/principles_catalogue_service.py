@@ -27,6 +27,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.ea_principle import EAPrinciple
+from app.schemas.integer_limits import next_sort_order
 from app.services.principle_service import ensure_principle_references
 
 logger = logging.getLogger(__name__)
@@ -100,7 +101,7 @@ async def import_principles(
     index = await _existing_principle_index(db)
 
     max_sort_res = await db.execute(select(func.coalesce(func.max(EAPrinciple.sort_order), 0)))
-    next_sort = (max_sort_res.scalar_one() or 0) + 10
+    max_sort = max_sort_res.scalar_one() or 0
 
     created: list[dict[str, str]] = []
     skipped: list[dict[str, str]] = []
@@ -122,19 +123,19 @@ async def import_principles(
         if entry is None:
             skipped.append({"catalogue_id": cat_id, "principle_id": "", "reason": "unknown_id"})
             continue
+        max_sort = next_sort_order(max_sort, step=10)
         principle = EAPrinciple(
             title=entry["title"],
             description=entry.get("description"),
             rationale=entry.get("rationale"),
             implications=entry.get("implications"),
             is_active=True,
-            sort_order=next_sort,
+            sort_order=max_sort,
             catalogue_id=cat_id,
         )
         db.add(principle)
         await db.flush()
         created.append({"catalogue_id": cat_id, "principle_id": str(principle.id)})
-        next_sort += 10
 
     await ensure_principle_references(db)
     await db.commit()

@@ -16,6 +16,8 @@ Kunder, der flytter fra en af de understøttede kildeplatforme til Turbo EA. Hve
 
 ### LeanIX
 
+**Størrelse på snapshot.** Upload en Full Snapshot-projektmappe (`.xlsx`) på højst **40 MiB**. Den medfølgende Nginx tillader **41 MiB** til hele migreringsanmodningen, inklusive formularfelter og multipart-headere. Hvis en mindre fil giver HTTP 413, skal du kontrollere grænsen på en eventuel ekstern proxy eller ingress. Overførsel af arbejdsområder har sin egen uploadrute.
+
 LeanIX-adapteren accepterer **Full Snapshot** xlsx-projektmappen — multi-ark-eksporten med ét ark pr. fact-sheet-type, ét ark pr. relationstype, plus `TagGroups`, `Tags`, `Documents`, `Comments`, `Types` og et `ReadMe`-referenceark. Filer, der ikke består adapterens payload-tjek, afvises ved upload-trinnet med en klar fejl.
 
 ## Sådan hentes eksporten

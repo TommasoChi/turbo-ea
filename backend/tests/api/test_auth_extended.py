@@ -10,6 +10,7 @@ from datetime import UTC
 
 from sqlalchemy import select
 
+from app.core.password_links import generate_setup_token, token_digest
 from app.models.app_settings import AppSettings
 from app.models.sso_invitation import SsoInvitation
 from app.models.user import User
@@ -373,14 +374,14 @@ class TestSetPasswordEdgeCases:
         """
         # Inject the legacy "invited but not yet accepted" state directly:
         # a User row with a one-time setup_token + a paired SsoInvitation row.
-        setup_token = "test-setup-token-acceptme"
+        setup_token = generate_setup_token()
         db.add(
             User(
                 email="invited@test.com",
                 display_name="Invited",
                 password_hash=None,
                 role="member",
-                password_setup_token=setup_token,
+                password_setup_token=token_digest(setup_token),
             )
         )
         db.add(SsoInvitation(email="invited@test.com", role="member"))
@@ -459,7 +460,8 @@ class TestForgotPasswordSetup:
         assert resp.status_code == 200
         assert resp.json() == {"ok": True}
         assert len(sent) == 1
-        assert "set-password?token=existing-setup-token-abc" in sent[0]["html"]
+        assert "set-password#token=" in sent[0]["html"]
+        assert "existing-setup-token-abc" not in sent[0]["html"]
 
     async def test_mints_setup_token_when_missing(self, client, db, monkeypatch):
         """A password-less local account without a token has one minted so it's
@@ -487,7 +489,9 @@ class TestForgotPasswordSetup:
         result = await db.execute(select(User).where(User.email == "notoken@test.com"))
         user = result.scalar_one()
         assert user.password_setup_token
-        assert f"set-password?token={user.password_setup_token}" in sent[0]["html"]
+        token = sent[0]["html"].split("set-password#token=")[1].split("'")[0]
+        assert token_digest(token) == user.password_setup_token
+        assert user.password_setup_token not in sent[0]["html"]
 
     async def test_silent_for_sso_only_account(self, client, db, monkeypatch):
         """SSO-only accounts (no password, no setup path) get nothing."""

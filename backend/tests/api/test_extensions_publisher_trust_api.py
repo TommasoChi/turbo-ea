@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import re
 from datetime import UTC, datetime, timedelta
 from typing import Any
 from unittest.mock import AsyncMock, Mock
@@ -15,6 +16,11 @@ from app.config import settings
 from app.core import extension_trust_store
 from app.core.extension_signing import publisher_trust_sources, trusted_publishers
 from app.models.extension import Extension
+from app.schemas.extension_publishers import (
+    PublisherPermissionError,
+    PublisherRefusalError,
+    PublisherWritePermissionError,
+)
 from app.services import audit_log
 from app.services.extensions import community_catalog as cat
 from app.services.extensions import publisher_trust
@@ -92,7 +98,23 @@ async def role_user(db, role: str, *permissions: str):
     return await create_user(db, email=f"{role}@example.com", role=role)
 
 
+def assert_publisher_error_contract(res):
+    from app.main import app as production_app
+
+    method = res.request.method.lower()
+    path = PUBLISHERS + ("/{publisher}" if method == "delete" else "")
+    documented = production_app.openapi()["paths"][path][method]["responses"][str(res.status_code)]
+    schema = documented["content"]["application/json"]["schema"]
+    refs = {branch["$ref"] for branch in schema.get("anyOf", [schema])}
+    model = PublisherRefusalError
+    if isinstance(res.json()["detail"], str):
+        model = PublisherPermissionError if method == "get" else PublisherWritePermissionError
+    assert f"#/components/schemas/{model.__name__}" in refs
+    model.model_validate(res.json())
+
+
 def refusal(res) -> tuple[int, str]:
+    assert_publisher_error_contract(res)
     detail = res.json()["detail"]
     assert set(detail) == {"code", "message"}
     if detail["code"] in publisher_trust.REFUSALS:
@@ -801,3 +823,136 @@ async def test_refusal_audit_accepts_only_canonical_fingerprints(
         expected["fingerprint"] = fingerprint
     assert row.outcome == "failure"
     assert row.details == {"context": expected}
+
+
+@pytest.mark.parametrize("method", ["get", "post", "delete"])
+async def test_publisher_rbac_error_matches_documented_shape(client, db, keys, method):
+    user = await role_user(db, "contract-denied")
+    if method == "post":
+        res = await post(client, user, keys["print"])
+    elif method == "delete":
+        res = await remove(client, user)
+    else:
+        res = await client.get(PUBLISHERS, headers=auth_headers(user))
+    assert res.status_code == 403
+    assert res.json() == {"detail": "Insufficient permissions"}
+    assert_publisher_error_contract(res)
+
+
+def test_publisher_openapi_distinguishes_method_errors_and_proven_output_lengths():
+    from app.main import app as production_app
+
+    schema = production_app.openapi()
+    operations = schema["paths"]
+    get = operations[PUBLISHERS]["get"]["responses"]
+    post = operations[PUBLISHERS]["post"]["responses"]
+    delete = operations[PUBLISHERS + "/{publisher}"]["delete"]["responses"]
+    assert get["403"]["content"]["application/json"]["schema"] == {
+        "$ref": "#/components/schemas/PublisherPermissionError"
+    }
+    assert {
+        node["$ref"] for node in post["403"]["content"]["application/json"]["schema"]["anyOf"]
+    } == {
+        "#/components/schemas/PublisherWritePermissionError",
+        "#/components/schemas/PublisherRefusalError",
+    }
+    assert {"400", "404", "409", "502"} <= post.keys()
+    assert "fingerprint_mismatch" in post["409"]["description"]
+    assert "publisher_not_trusted" in delete["404"]["description"]
+    assert "publisher_set_on_server" in delete["409"]["description"]
+    assert "400" not in get and "502" not in delete
+    fields = schema["components"]["schemas"]["TrustedPublisherOut"]["properties"]
+    assert fields["publisher"]["maxLength"] == 39
+    assert fields["fingerprint"]["minLength"] == fields["fingerprint"]["maxLength"] == 79
+    for name in ("trusted_by", "trusted_at"):
+        assert all("maxLength" not in branch for branch in fields[name]["anyOf"])
+    installed = schema["components"]["schemas"]["PublisherExtensionOut"]["properties"]
+    assert {name: installed[name]["maxLength"] for name in ("key", "name", "version")} == {
+        "key": 64,
+        "name": 255,
+        "version": 32,
+    }
+
+
+@pytest.mark.parametrize("method", ["post", "delete"])
+async def test_cookie_cross_origin_publisher_write_matches_contract(
+    client, db, keys, monkeypatch, method
+):
+    user = await role_user(db, "cookie-publisher-admin", MANAGE, TRUST)
+    token = auth_headers(user)["Authorization"].removeprefix("Bearer ")
+    monkeypatch.setattr(settings, "ALLOWED_ORIGINS", [])
+    client.cookies.set("access_token", token)
+    url = PUBLISHERS + ("/bob" if method == "delete" else "")
+    kwargs = {"json": {"key": CODE_KEY, "fingerprint": keys["print"]}} if method == "post" else {}
+    response = await client.request(
+        method, url, headers={"Origin": "https://foreign.invalid"}, **kwargs
+    )
+    assert response.status_code == 403
+    assert response.json() == {"detail": "Cross-origin request refused"}
+    assert_publisher_error_contract(response)
+    read = await client.get(PUBLISHERS, headers={"Origin": "https://foreign.invalid"})
+    assert read.status_code == 200
+    client.cookies.clear()
+
+
+@pytest.mark.parametrize(
+    ("name", "valid"),
+    [
+        ("a", True),
+        ("bob-team", True),
+        ("a" * 39, True),
+        ("a" * 40, False),
+        ("bad--name", False),
+        ("-bad", False),
+        ("bad-", False),
+        ("BOB", False),
+        ("bob\n", False),
+    ],
+)
+def test_documented_publisher_pattern_matches_both_trust_sources(name, valid):
+    from app.main import app as production_app
+
+    documented = production_app.openapi()["components"]["schemas"]["TrustedPublisherOut"][
+        "properties"
+    ]["publisher"]
+    assert bool(extension_trust_store.PUBLISHER_PATTERN.fullmatch(name)) is valid
+    assert bool(re.search(documented["pattern"], name)) is valid
+
+
+def test_cross_origin_publisher_error_is_documented_only_for_writes():
+    assert (
+        PublisherPermissionError.model_json_schema()["properties"]["detail"]["const"]
+        == "Insufficient permissions"
+    )
+    assert set(
+        PublisherWritePermissionError.model_json_schema()["properties"]["detail"]["enum"]
+    ) == {"Insufficient permissions", "Cross-origin request refused"}
+    from app.main import app as production_app
+
+    schema = production_app.openapi()
+    delete = schema["paths"][PUBLISHERS + "/{publisher}"]["delete"]["responses"]["403"]
+    assert delete["content"]["application/json"]["schema"] == {
+        "$ref": "#/components/schemas/PublisherWritePermissionError"
+    }
+
+
+async def test_fingerprint_100_characters_reaches_real_refusal(client, db, keys, server):
+    admin = await make_admin(db)
+    publish_code(server, keys)
+    response = await post(client, admin, "a" * 100)
+    assert refusal(response) == (409, "fingerprint_mismatch")
+    assert server.requested
+
+
+@pytest.mark.parametrize(("length", "status"), [(64, 404), (65, 422)])
+async def test_publisher_request_key_length_boundary(client, db, keys, server, length, status):
+    admin = await make_admin(db)
+    publish(server)
+    response = await post(client, admin, keys["print"], "a" * length)
+    assert response.status_code == status
+    if length == 64:
+        assert refusal(response) == (404, "not_in_catalogue")
+        assert server.requested
+    else:
+        assert any(error["loc"] == ["body", "key"] for error in response.json()["detail"])
+        assert server.requested == []

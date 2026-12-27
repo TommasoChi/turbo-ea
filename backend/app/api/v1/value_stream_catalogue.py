@@ -11,14 +11,16 @@ Mirrors the capability catalogue:
 from __future__ import annotations
 
 import logging
+from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import require_permission
 from app.database import get_db
 from app.models.user import User
+from app.schemas.common import CatalogueId
 from app.services import value_stream_catalogue_service as svc
 
 logger = logging.getLogger(__name__)
@@ -27,13 +29,13 @@ router = APIRouter(prefix="/value-stream-catalogue", tags=["value-stream-catalog
 
 
 class ImportRequest(BaseModel):
-    catalogue_ids: list[str] = Field(..., min_length=1, max_length=2000)
-    locale: str | None = None
+    catalogue_ids: list[CatalogueId] = Field(..., min_length=1, max_length=2000)
+    locale: str | None = Field(default=None, max_length=64)
 
 
 @router.get("")
 async def get_catalogue(
-    locale: str | None = None,
+    locale: Annotated[str | None, Query(max_length=64)] = None,
     db: AsyncSession = Depends(get_db),
     # The catalogue marks which entries already exist as BusinessContext cards, so a
     # role denied View on that type may not open it.

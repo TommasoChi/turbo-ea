@@ -47,6 +47,8 @@ L'état des filtres, les colonnes visibles, la largeur des colonnes, la largeur 
 - Un enregistrement d'invitation SSO est également créé, de sorte que si l'utilisateur se connecte via SSO, il reçoit automatiquement le rôle pré-attribué
 - Si aucun mot de passe n'est défini (un compte « Configuration en attente »), un jeton de configuration à usage unique est généré. Si vous cochez « Envoyer un e-mail d'invitation », il est envoyé sous forme de lien de configuration du mot de passe ; sinon, l'utilisateur définit son mot de passe à la première connexion via l'option « Mot de passe oublié » de la page de connexion — ce qui fonctionne même s'il n'a jamais eu de mot de passe
 
+Pour les comptes locaux, le lien de création du mot de passe expire au bout de **24 heures** et celui de réinitialisation au bout de **1 heure**. Chaque lien est à usage unique. Toute demande de nouveau lien invalide le précédent. Si la page se recharge avant que vous ayez terminé, rouvrez le dernier e-mail reçu. Si le lien a expiré, sélectionnez **Mot de passe oublié** pour en demander un autre.
+
 #### Modifier un utilisateur
 
 Cliquez sur l'**icône de modification** sur n'importe quelle ligne d'utilisateur pour ouvrir le dialogue de modification. Vous pouvez modifier :

@@ -43,6 +43,8 @@ KEY_REUSED = "another publisher already uses this key"
 
 @pytest.fixture(autouse=True)
 def path(monkeypatch, tmp_path, caplog):
+    # Each test has its own event loop. Contending requests within it share one real lock.
+    monkeypatch.setattr(actions, "_mutation_lock", asyncio.Lock())
     trust_test_key(monkeypatch, VENDOR)
     trust_community_key(monkeypatch, make_keypair()[1])
     trust_local_key(monkeypatch)
@@ -274,7 +276,6 @@ class TestUndo:
         assert store.load()["bob"].key == newer
 
 
-@pytest.mark.asyncio(loop_scope="module")
 @pytest.mark.parametrize("first_removes", [False, True], ids=["both-fail", "late-removal"])
 async def test_audit_outcome_serializes_repeated_changes(monkeypatch, first_removes):
     """Neither two failed writes nor a late rollback may bring back a removed key."""
@@ -431,7 +432,6 @@ class TestCancelledRequest:
         assert [r for r in caplog.records if r.name == "asyncio"] == []
 
 
-@pytest.mark.asyncio(loop_scope="module")
 @pytest.mark.parametrize("outcome", ["success", "failure", "cancel"])
 async def test_readers_cannot_use_a_grant_before_audit_commit(monkeypatch, outcome):
     private, key = make_keypair()
@@ -495,7 +495,6 @@ async def test_list_reads_file_in_worker_after_releasing_transaction(monkeypatch
     assert (await actions.list_publishers(db)).items == []
 
 
-@pytest.mark.asyncio(loop_scope="module")
 async def test_publication_failure_audit_finishes_despite_repeated_cancellation(monkeypatch):
     key = make_keypair()[1]
     fingerprint = cat.fingerprint(key)

@@ -6,6 +6,8 @@ L'importatore di migrazione di piattaforma (**Amministrazione → Impostazioni �
 
 ## A chi è rivolto?
 
+**Dimensioni dello snapshot.** Caricate una cartella di lavoro Full Snapshot (`.xlsx`) fino a **40 MiB**. Nginx incluso consente **41 MiB** per l’intera richiesta di migrazione, inclusi campi del modulo e intestazioni multipart. In caso di HTTP 413 con un file più piccolo, controllate il limite del proxy esterno o dell’ingress. Il trasferimento del workspace usa un percorso di caricamento separato.
+
 Ai clienti che migrano da LeanIX (SAP LeanIX) a Turbo EA. L'importatore accetta la cartella di lavoro xlsx **Full Snapshot** di LeanIX — l'export multi-foglio con un foglio per tipo di fact sheet, un foglio per tipo di relazione, più `TagGroups`, `Tags`, `Documents`, `Comments`, `Types` e un foglio di riferimento `ReadMe`. I caricamenti in altri formati vengono rifiutati già al momento dell'upload con un messaggio di errore chiaro.
 
 ## Come ottenere l'esportazione

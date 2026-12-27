@@ -6,6 +6,7 @@ import re
 import uuid
 from collections.abc import Iterator
 from dataclasses import asdict
+from typing import Annotated
 from xml.etree.ElementTree import ParseError
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
@@ -16,7 +17,8 @@ from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import get_current_user
+from app.api.deps import get_current_user, path_uuid_or_404
+from app.api.v1.query_limits import MAX_CSV_CHARS
 from app.core.logging_config import log_field
 from app.core.permissions import (
     APP_PERMISSIONS,
@@ -62,6 +64,8 @@ from app.schemas.archimate_version import (
     collect_version_query,
     resolve_version_query,
 )
+from app.schemas.cost_history import MAX_COST_HISTORY_KEY_LENGTH, has_invalid_cost_key
+from app.schemas.integer_limits import SortOrder, next_sort_order
 from app.schemas.lifecycle_stages import LifecycleStagesResponse, LifecycleStagesUpdate
 from app.schemas.metamodel_type import (
     MetamodelDefaultConflict,
@@ -78,6 +82,8 @@ from app.schemas.principle import (
     PrincipleImportResponse,
     PrincipleImportResult,
 )
+from app.schemas.string_limits import documented_length
+from app.schemas.uuid_path import UUIDPath, parse_path_uuid
 from app.services import (
     audit_changes,
     audit_labels,
@@ -1341,7 +1347,9 @@ async def generate_references(
 @router.get("/types/{key}/section-usage")
 async def get_section_usage(
     key: str,
-    field_keys: str = Query(..., description="Comma-separated field keys in the section"),
+    field_keys: str = Query(
+        ..., max_length=MAX_CSV_CHARS, description="Comma-separated field keys in the section"
+    ),
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
@@ -1424,7 +1432,9 @@ async def get_option_usage(
 @router.get("/types/{key}/hierarchy-label-usage")
 async def get_hierarchy_label_usage(
     key: str,
-    label_key: str = Query(..., description="The hierarchy link label key to check"),
+    label_key: str = Query(
+        ..., max_length=100, description="The hierarchy link label key to check"
+    ),
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
@@ -1570,6 +1580,7 @@ async def create_type(
         [],
         extension_registry.granted_capabilities(),
     )
+    _guard_cost_fields(body["key"], None, fields_schema)
     subtypes = contribution_guard.preserve_ext_subtypes(body.get("subtypes", []), [], active)
     # Auto-add the readonly hierarchyLevel field for hierarchical types (after
     # gating, which only rewrites ext.* field types — a plain number field is safe).
@@ -1655,9 +1666,13 @@ def _fields_by_key(schema: list | None, field_key: str) -> list[tuple[str | None
     ]
 
 
-def _guard_derived_cost_field(key: str, old: list | None, new: list | None) -> None:
-    """``costTotalAnnual`` on Application / ITComponent is derived from the card costs."""
+def _guard_cost_fields(key: str, old: list | None, new: list | None) -> None:
+    """Cost fields use history keys unless the type derives its total from cost items."""
     if key not in COST_ITEM_TYPES:
+        if has_invalid_cost_key(new, old):
+            raise HTTPException(
+                422, f"Cost field keys must be at most {MAX_COST_HISTORY_KEY_LENGTH} characters"
+            )
         return
     was = _fields_by_key(old, DERIVED_KEY)
     if not was:
@@ -1805,7 +1820,7 @@ async def update_type(
 
     # ── Clean up card attributes when fields or options are removed ──
     if "fields_schema" in body:
-        _guard_derived_cost_field(key, t.fields_schema, body["fields_schema"])
+        _guard_cost_fields(key, t.fields_schema, body["fields_schema"])
         await _cleanup_removed_fields_and_options(
             db,
             key,
@@ -2242,7 +2257,9 @@ async def _ensure_successor_relation_type(db: AsyncSession, card_type_key: str) 
 
 @router.get("/relation-types")
 async def list_relation_types(
-    type_key: str | None = Query(None, description="Filter relations connected to this type"),
+    type_key: str | None = Query(
+        None, max_length=100, description="Filter relations connected to this type"
+    ),
     include_hidden: bool = Query(False),
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
@@ -2578,16 +2595,16 @@ class PrincipleCreate(BaseModel):
     rationale: str | None = None
     implications: str | None = None
     is_active: bool = True
-    sort_order: int = 0
+    sort_order: SortOrder = 0
 
 
 class PrincipleUpdate(BaseModel):
-    title: str | None = None
+    title: Annotated[str, documented_length(300)] | None = None
     description: str | None = None
     rationale: str | None = None
     implications: str | None = None
     is_active: bool | None = None
-    sort_order: int | None = None
+    sort_order: SortOrder | None = None
 
 
 def _serialize_principle(p: EAPrinciple) -> dict:
@@ -2708,14 +2725,16 @@ async def bulk_import_principles(
 
 @router.patch("/principles/{principle_id}")
 async def update_principle(
-    principle_id: str,
+    principle_id: UUIDPath,
     body: PrincipleUpdate,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
     """Update an EA principle (admin only)."""
     await PermissionService.require_permission(db, user, "admin.metamodel")
-    result = await db.execute(select(EAPrinciple).where(EAPrinciple.id == uuid.UUID(principle_id)))
+    result = await db.execute(
+        select(EAPrinciple).where(EAPrinciple.id == path_uuid_or_404(principle_id))
+    )
     p = result.scalar_one_or_none()
     if not p:
         raise HTTPException(404, "Principle not found")
@@ -2739,13 +2758,13 @@ async def update_principle(
 
 @router.delete("/principles/{principle_id}", status_code=204)
 async def delete_principle(
-    principle_id: str,
+    principle_id: UUIDPath,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
     """Delete an EA principle (admin only)."""
     await PermissionService.require_permission(db, user, "admin.metamodel")
-    pid = uuid.UUID(principle_id)
+    pid = path_uuid_or_404(principle_id)
     title = (
         await db.execute(select(EAPrinciple.title).where(EAPrinciple.id == pid))
     ).scalar_one_or_none()
@@ -2771,7 +2790,7 @@ class ComplianceRegulationCreate(BaseModel):
     label: str = Field(..., min_length=1, max_length=300)
     description: str | None = None
     is_enabled: bool = True
-    sort_order: int = 0
+    sort_order: SortOrder = 0
     translations: dict[str, str] | None = None
 
 
@@ -2779,7 +2798,7 @@ class ComplianceRegulationUpdate(BaseModel):
     label: str | None = Field(None, min_length=1, max_length=300)
     description: str | None = None
     is_enabled: bool | None = None
-    sort_order: int | None = None
+    sort_order: SortOrder | None = None
     translations: dict[str, str] | None = None
 
 
@@ -2858,7 +2877,7 @@ async def create_compliance_regulation(
 
 @router.patch("/compliance-regulations/{regulation_id}")
 async def update_compliance_regulation(
-    regulation_id: str,
+    regulation_id: UUIDPath,
     body: ComplianceRegulationUpdate,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
@@ -2870,7 +2889,9 @@ async def update_compliance_regulation(
     """
     await PermissionService.require_permission(db, user, "admin.metamodel")
     result = await db.execute(
-        select(ComplianceRegulation).where(ComplianceRegulation.id == uuid.UUID(regulation_id))
+        select(ComplianceRegulation).where(
+            ComplianceRegulation.id == path_uuid_or_404(regulation_id)
+        )
     )
     r = result.scalar_one_or_none()
     if not r:
@@ -2901,7 +2922,7 @@ async def update_compliance_regulation(
 
 @router.delete("/compliance-regulations/{regulation_id}", status_code=204)
 async def delete_compliance_regulation(
-    regulation_id: str,
+    regulation_id: UUIDPath,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
@@ -2912,7 +2933,9 @@ async def delete_compliance_regulation(
     """
     await PermissionService.require_permission(db, user, "admin.metamodel")
     result = await db.execute(
-        select(ComplianceRegulation).where(ComplianceRegulation.id == uuid.UUID(regulation_id))
+        select(ComplianceRegulation).where(
+            ComplianceRegulation.id == path_uuid_or_404(regulation_id)
+        )
     )
     r = result.scalar_one_or_none()
     if not r:
@@ -2945,7 +2968,7 @@ class ResourceTypeCreate(BaseModel):
     description: str | None = None
     icon: str | None = Field(None, max_length=100)
     is_enabled: bool = True
-    sort_order: int = 0
+    sort_order: SortOrder = 0
     translations: dict[str, str] | None = None
 
 
@@ -2954,7 +2977,7 @@ class ResourceTypeUpdate(BaseModel):
     description: str | None = None
     icon: str | None = Field(None, max_length=100)
     is_enabled: bool | None = None
-    sort_order: int | None = None
+    sort_order: SortOrder | None = None
     translations: dict[str, str] | None = None
 
 
@@ -2977,7 +3000,7 @@ def _serialize_resource_type(r: ResourceType) -> dict:
 
 @router.get("/resource-types")
 async def list_resource_types(
-    kind: str | None = None,
+    kind: Annotated[str | None, Query(max_length=20)] = None,
     enabled_only: bool = False,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
@@ -3044,7 +3067,7 @@ async def create_resource_type(
 
 @router.patch("/resource-types/{resource_type_id}")
 async def update_resource_type(
-    resource_type_id: str,
+    resource_type_id: UUIDPath,
     body: ResourceTypeUpdate,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
@@ -3056,7 +3079,7 @@ async def update_resource_type(
     """
     await PermissionService.require_permission(db, user, "admin.metamodel")
     result = await db.execute(
-        select(ResourceType).where(ResourceType.id == uuid.UUID(resource_type_id))
+        select(ResourceType).where(ResourceType.id == path_uuid_or_404(resource_type_id))
     )
     r = result.scalar_one_or_none()
     if not r:
@@ -3087,7 +3110,7 @@ async def update_resource_type(
 
 @router.delete("/resource-types/{resource_type_id}", status_code=204)
 async def delete_resource_type(
-    resource_type_id: str,
+    resource_type_id: UUIDPath,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
@@ -3097,7 +3120,7 @@ async def delete_resource_type(
     """
     await PermissionService.require_permission(db, user, "admin.metamodel")
     result = await db.execute(
-        select(ResourceType).where(ResourceType.id == uuid.UUID(resource_type_id))
+        select(ResourceType).where(ResourceType.id == path_uuid_or_404(resource_type_id))
     )
     r = result.scalar_one_or_none()
     if not r:
@@ -3232,7 +3255,7 @@ async def create_enterprise_object(
             EnterpriseObject.archimate_version == "3.2"
         )
     )
-    next_order = (max_order.scalar() or 0) + 1
+    next_order = next_sort_order(max_order.scalar())
 
     o = EnterpriseObject(
         key=body["key"],
@@ -3403,7 +3426,7 @@ async def add_card_mapping(
 async def remove_card_mapping(
     http_request: Request,
     key: str,
-    mapping_id: str,
+    mapping_id: UUIDPath,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
     versions: tuple[str, ...] = Depends(collect_version_query),
@@ -3416,7 +3439,7 @@ async def remove_card_mapping(
         .execution_options(populate_existing=True)
         .where(EnterpriseObjectCardMapping.archimate_version == "3.2")
         .where(
-            EnterpriseObjectCardMapping.id == uuid.UUID(mapping_id),
+            EnterpriseObjectCardMapping.id == path_uuid_or_404(mapping_id),
             EnterpriseObjectCardMapping.enterprise_object_key == key,
         )
     )
@@ -3626,7 +3649,7 @@ async def create_viewpoint(
             ArchimateViewpoint.archimate_version == "3.2"
         )
     )
-    next_order = (max_order.scalar() or 0) + 1
+    next_order = next_sort_order(max_order.scalar())
 
     v = ArchimateViewpoint(
         key=body["key"],
@@ -3916,14 +3939,14 @@ async def upload_viewpoint_example(
 async def delete_viewpoint_example(
     http_request: Request,
     key: str,
-    example_id: str,
+    example_id: UUIDPath,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
     versions: tuple[str, ...] = Depends(collect_version_query),
 ):
     await PermissionService.require_permission(db, user, "admin.metamodel")
     try:
-        example_uuid = uuid.UUID(example_id)
+        example_uuid = parse_path_uuid(example_id)
     except ValueError:
         raise HTTPException(404, "Example not found") from None
     result = await db.execute(
@@ -3985,18 +4008,18 @@ async def get_card_type_archimate_mapping(
 
 class CardTypeCategoryCreate(BaseModel):
     label: str = Field(..., max_length=300)
-    color: str | None = None
+    color: Annotated[str, documented_length(20)] | None = None
     translations: dict[str, str] | None = None
 
 
 class CardTypeCategoryUpdate(BaseModel):
     label: str | None = Field(None, max_length=300)
-    color: str | None = None
+    color: Annotated[str, documented_length(20)] | None = None
     translations: dict[str, str] | None = None
 
 
 class CardTypeCategoryOrder(BaseModel):
-    keys: list[str]
+    keys: list[Annotated[str, Field(max_length=100)]] = Field(max_length=500)
 
 
 def _category_http_error(exc: card_type_categories.CategoryError) -> HTTPException:

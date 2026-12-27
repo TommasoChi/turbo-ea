@@ -1,5 +1,5 @@
 /**
- * Bootstrap primer — fetches all small public boot-time settings in one
+ * Bootstrap primer — fetches authenticated boot-time settings in one
  * round-trip and pushes them into the per-hook singleton caches before any
  * hook component mounts. Replaces what used to be ~8 sequential GETs against
  * /settings/* with a single GET against /settings/bootstrap.

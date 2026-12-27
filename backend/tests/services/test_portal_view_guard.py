@@ -26,6 +26,7 @@ MODULE = "web_portals.py"
 KNOWN_HANDLERS = {
     "get_public_portal",
     "get_public_portal_cards",
+    "get_public_portal_card_logo",
     "get_public_portal_relation_options",
     "get_public_portal_ppm_portfolio",
     "get_public_portal_process_map",

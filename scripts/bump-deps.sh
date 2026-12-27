@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Monthly dependency bump for the three embedded UI engines:
+# Monthly dependency bump for the embedded UI engines and offline GeoNames data:
 #
 #   - DrawIO      → always the latest upstream release tag (the pinned
 #                   git-clone tag in the Dockerfile + its doc mentions).
@@ -12,6 +12,9 @@
 #     picker)       tend to break the Community re-implementations in
 #                   frontend/src/components/grid/ and need a deliberate,
 #                   hand-tested PR (see frontend/src/lib/agGridSetup.ts).
+#
+#   - GeoNames    → refresh from a stable geonamescache wheel within the
+#                   current major. Keep the existing Natural Earth atlas.
 #
 # If anything changed, /VERSION gets a patch bump and CHANGELOG.md a
 # matching dated section, so the version-check workflow and the release
@@ -49,8 +52,8 @@ fail() { echo "bump-deps: $*" >&2; exit 1; }
 # quoted in the docs below. The occurrence counts are asserted so that a
 # new/removed mention fails this script instead of silently drifting
 # (the README once claimed a DrawIO version the image never shipped).
-DRAWIO_DOC_FILES=(README.md CLAUDE.md .claude/rules/diagrams.md .claude/rules/deploy.md THIRD-PARTY-NOTICES.md)
-declare -A DRAWIO_EXPECTED=( [Dockerfile]=1 [README.md]=1 [CLAUDE.md]=1 [.claude/rules/diagrams.md]=1 [.claude/rules/deploy.md]=1 [THIRD-PARTY-NOTICES.md]=1 )
+DRAWIO_DOC_FILES=(README.md .claude/rules/diagrams.md .claude/rules/deploy.md THIRD-PARTY-NOTICES.md)
+declare -A DRAWIO_EXPECTED=( [Dockerfile]=1 [README.md]=1 [.claude/rules/diagrams.md]=1 [.claude/rules/deploy.md]=1 [THIRD-PARTY-NOTICES.md]=1 )
 
 current_drawio="$(grep -oP -- '--branch \Kv[0-9.]+(?= https://github\.com/jgraph/drawio\.git)' Dockerfile)"
 [ -n "$current_drawio" ] || fail "could not read the DrawIO tag from the Dockerfile"
@@ -80,6 +83,7 @@ lock_version() {
 }
 
 cd frontend
+atlas_version="$(lock_version world-atlas)"
 declare -A OLD_VERSION RANGE_SPEC
 install_specs=()
 for pkg in "${NPM_PACKAGES[@]}"; do
@@ -109,7 +113,17 @@ done
 # commit a split pair.
 [ "$(lock_version ag-grid-community)" = "$(lock_version ag-grid-react)" ] ||
     fail "ag-grid-community and ag-grid-react resolved to different versions"
+[ "$(lock_version world-atlas)" = "$atlas_version" ] ||
+    fail "world-atlas changed during the UI update. Keep the map and country points in sync."
 cd "$PROJECT_ROOT"
+
+# ---------------------------------------------------------------- GeoNames
+old_geo="$(cat scripts/geonamescache.version)"
+python scripts/update_geonames.py
+new_geo="$(cat scripts/geonamescache.version)"
+if [ "$new_geo" != "$old_geo" ]; then
+    CHANGES+=("Refreshed offline GeoNames locations (geonamescache ${old_geo} to ${new_geo}).")
+fi
 
 # ---------------------------------------------------- VERSION/CHANGELOG
 CHANGED=false
@@ -144,7 +158,7 @@ fi
     echo "## Summary"
     echo
     if [ "$CHANGED" = true ]; then
-        echo "Automated monthly dependency bump for the embedded UI engines (DrawIO, AG Grid, bpmn-js)."
+        echo "Monthly check of DrawIO, AG Grid, bpmn-js and offline GeoNames data."
     else
         echo "No updates available this month."
     fi
@@ -185,6 +199,9 @@ fi
     echo "- [ ] DrawIO: open a diagram, edit + save; insert a card shape; expand/collapse a card group; sync panel picks up drawn relations"
     echo "- [ ] DrawIO lightbox (viewer + published diagram): clicking a card cell opens the card side panel"
     echo "- [ ] BPMN: open a process flow, edit + save in the modeler; viewer renders colors; color picker works"
+    if [ "$new_geo" != "$old_geo" ]; then
+        echo "- [ ] Dashboard map: verify a city lookup and a country-only location with demo data"
+    fi
     echo "- [ ] Inventory grid: column freeze, drag-fill in edit mode, cell context menu, row grouping, dark mode"
     echo
     echo "## Checklist"

@@ -8,10 +8,12 @@ mutmut, the rules are not).
 
 from __future__ import annotations
 
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from app.schemas.integer_limits import OutputCount, output_range
+from app.schemas.string_limits import SerializedUUID, documented_length
 from app.services.dashboard_service import (
     MAX_WIDGETS,
     duplicate_widget_id,
@@ -77,7 +79,9 @@ class DashboardCreate(BaseModel):
     name: str = Field(min_length=1, max_length=200)
     description: str | None = Field(None, max_length=2000)
     icon: str | None = Field(None, max_length=80, pattern=_ICON_PATTERN)
-    allowed_roles: list[str] = Field(default_factory=list, max_length=50)
+    allowed_roles: list[Annotated[str, documented_length(50)]] = Field(
+        default_factory=list, max_length=50
+    )
     widgets: list[DashboardWidgetIn] = Field(default_factory=list, max_length=MAX_WIDGETS)
 
     @field_validator("name")
@@ -105,7 +109,7 @@ class DashboardUpdate(BaseModel):
     icon: str | None = Field(None, max_length=80, pattern=_ICON_PATTERN)
     is_hidden: bool | None = None
     sort_order: int | None = Field(None, ge=0, le=10_000)
-    allowed_roles: list[str] | None = Field(None, max_length=50)
+    allowed_roles: list[Annotated[str, documented_length(50)]] | None = Field(None, max_length=50)
     widgets: list[DashboardWidgetIn] | None = Field(None, max_length=MAX_WIDGETS)
 
     @field_validator("name")
@@ -142,24 +146,24 @@ class LeaderboardParams(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     rank_by: Literal["average_quality", "card_count"] = "average_quality"
-    min_cards: int = 3
+    min_cards: Annotated[int, output_range(1, 100)] = 3
     card_types: list[str] = Field(default_factory=list)
     roles: list[str] = Field(default_factory=list)
     counting_roles_only: bool = True
-    top: int = 10
+    top: Annotated[int, output_range(1, 50)] = 10
 
 
 class LeaderboardUser(BaseModel):
     """A person on the board — the least-privilege user payload, never more."""
 
-    id: str
-    display_name: str
+    id: SerializedUUID
+    display_name: Annotated[str, documented_length(200)]
 
 
 class LeaderboardRow(BaseModel):
-    rank: int
+    rank: Annotated[int, output_range(1, 50)]
     user: LeaderboardUser
-    cards: int
+    cards: Annotated[int, output_range(1, 2**63 - 1)]
     average_quality: float
 
 
@@ -168,11 +172,11 @@ class LeaderboardResponse(LeaderboardParams):
     ``min_cards`` before ``top`` cuts the list."""
 
     rows: list[LeaderboardRow]
-    total_people: int
+    total_people: OutputCount
 
 
 class DashboardPoint(BaseModel):
-    card: str
+    card: SerializedUUID
     x: int | float
     y: int | float
     size: int | float | None
@@ -180,40 +184,40 @@ class DashboardPoint(BaseModel):
 
 
 class FoldedPoints(BaseModel):
-    top: int
-    cards: int
+    top: Annotated[int, output_range(1, 500)]
+    cards: Annotated[int, output_range(1, 2**63 - 1)]
 
 
 class DashboardPointsResponse(BaseModel):
     dimension_2: str | None
     points: list[DashboardPoint]
-    labels: dict[str, str]
-    total: int
+    labels: dict[str, Annotated[str, documented_length(500)]]
+    total: OutputCount
     folded: FoldedPoints | None = None
-    fiscal_year: int | None = None
-    fiscal_year_start: int | None = None
+    fiscal_year: Annotated[int, output_range(1, 10_000)] | None = None
+    fiscal_year_start: Annotated[int, output_range(1, 12)] | None = None
 
 
 class DashboardCalendarRow(BaseModel):
-    key: str
-    value: int
+    key: Annotated[str, documented_length(10)]
+    value: OutputCount
 
 
 class DashboardCalendarResponse(BaseModel):
     dimension: Literal["date"]
     dimension_2: None = None
     rows: list[DashboardCalendarRow]
-    total: int
-    days: int
+    total: OutputCount
+    days: Annotated[int, output_range(7, 366)]
 
 
 class PlaceCard(BaseModel):
-    id: str
-    name: str
+    id: SerializedUUID
+    name: Annotated[str, documented_length(500)]
 
 
 class DashboardBranch(PlaceCard):
-    type: str
+    type: Annotated[str, documented_length(100)]
     path: str
 
 
@@ -225,19 +229,19 @@ class DashboardPlace(BaseModel):
     lng: float
     precision: Literal["city", "country"]
     value: int | float
-    count: int
+    count: OutputCount
     cards: list[PlaceCard]
 
 
 class UnplacedCards(BaseModel):
-    count: int
+    count: OutputCount
     samples: list[str]
 
 
 class DashboardPlacesResponse(BaseModel):
     places: list[DashboardPlace]
     unplaced: UnplacedCards
-    no_location: int
-    total: int
-    fiscal_year: int | None = None
-    fiscal_year_start: int | None = None
+    no_location: OutputCount
+    total: OutputCount
+    fiscal_year: Annotated[int, output_range(1, 10_000)] | None = None
+    fiscal_year_start: Annotated[int, output_range(1, 12)] | None = None

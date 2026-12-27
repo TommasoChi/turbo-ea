@@ -555,7 +555,9 @@ class TestEnableDisableUninstall:
         )
         assert res.status_code == 200
         assert res.json()["status"] == "disabled"
-        assert extension_registry.get("sample-ext").enabled is False
+        extension = extension_registry.get("sample-ext")
+        assert extension is not None
+        assert extension.enabled is False
 
         res = await client.put(
             "/api/v1/admin/extensions/sample-ext/enabled",
@@ -1794,10 +1796,10 @@ class TestInstalledStateAcrossTabs:
 
 
 class TestUploadDirNotWritable:
-    async def test_unwritable_upload_dir_returns_actionable_500(
-        self, client, db, vendor, tmp_path, monkeypatch
+    async def test_unwritable_upload_dir_logs_failure_and_returns_safe_500(
+        self, client, db, vendor, tmp_path, monkeypatch, caplog
     ):
-        """A broken data volume must produce a diagnosable error, not a bare 500."""
+        """Keep storage diagnostics on the server when a volume is unwritable."""
         blocker = tmp_path / "blocked"
         blocker.write_text("a file where the upload dir should be")
         monkeypatch.setattr(ext_api, "_UPLOAD_DIR", blocker)
@@ -1810,7 +1812,8 @@ class TestUploadDirNotWritable:
             headers=auth_headers(admin),
         )
         assert res.status_code == 500
-        assert "not writable" in res.json()["detail"] or "Cannot write" in res.json()["detail"]
+        assert res.json() == {"detail": "Internal Server Error"}
+        assert "Cannot write bundle" in caplog.text
 
 
 class TestStoreClaimAndRefresh:

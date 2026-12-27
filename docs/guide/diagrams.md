@@ -30,6 +30,8 @@ Organize related diagrams into **groups** — shared, workspace-wide labels. A d
 
 ## The Diagram Editor
 
+**Size limits.** DrawIO diagrams accept up to **10 MiB** of UTF-8 XML, including embedded images. This applies to both standard and ArchiMate notation. Bundled Nginx allows **21 MiB** for the entire save request, including JSON encoding. [Native ArchiMate diagrams](archimate.md) use the same XML size limit in a different format.
+
 Opening a diagram launches the full-screen DrawIO editor in a same-origin iframe. The native DrawIO toolbar is available for shapes, connectors, text, and layout — every Turbo EA action is exposed via the right-click context menu, the toolbar Sync button, and the chevron overlay that sits on top of each card.
 
 ![Diagram editor with cards coloured by business criticality](../assets/img/en/99_diagram_editor.png)
@@ -255,7 +257,7 @@ A line you removed can remain absent from the restored drawing. The inventory re
 
 ## Sharing a diagram outside Turbo EA
 
-A diagram can be published as a **read-only link that opens without signing in**, so it can be embedded in a wiki page such as Confluence.
+A diagram can be published as a **read-only link** and embedded in a wiki page such as Confluence. If you require sign-in, visitors see the diagram name and its content only after authentication.
 
 Open the diagram's **⋮** menu in the gallery and choose **Share / embed…**. Publishing requires the *Publish diagrams* permission, which is separate from the permission to edit them — an administrator grants it deliberately.
 

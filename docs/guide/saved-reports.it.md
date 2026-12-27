@@ -19,7 +19,7 @@ Da qualsiasi pagina di report (Portfolio, Mappa delle Capability, Ciclo di vita,
 
 Per i report condivisi, potete concedere **permessi di modifica** a utenti specifici, consentendo loro di aggiornare la configurazione salvata.
 
-5. Cliccate su **Salva** — una miniatura viene catturata automaticamente dalla visualizzazione corrente
+5. Cliccate su **Salva**. L’editor acquisisce un’anteprima della visualizzazione corrente. Se l’URL dati del PNG codificato supera **2 MiB**, la configurazione del report viene salvata senza la nuova anteprima.
 
 ![Finestra Salva report](../assets/img/it/96_dialogo_salva_report.png)
 

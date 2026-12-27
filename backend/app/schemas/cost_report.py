@@ -2,6 +2,8 @@ import uuid
 
 from pydantic import BaseModel, ConfigDict
 
+from app.schemas.integer_limits import OutputCount
+
 
 class CostScopeItem(BaseModel):
     id: uuid.UUID
@@ -20,7 +22,7 @@ class CostFilterOptionsOut(BaseModel):
 
 class CostScopeResponse(BaseModel):
     items: list[CostScopeItem]
-    total: int
+    total: OutputCount
 
 
 class CostReportNode(BaseModel):

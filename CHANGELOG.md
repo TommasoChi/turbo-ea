@@ -5,7 +5,7 @@ All notable changes to Turbo EA are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
-## [2.254.0] - 2026-12-27
+## [2.255.0] - 2026-12-27
 
 ### Added
 
@@ -20,6 +20,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 - Public portals check that the requested view and module are available. Search uses names and visible descriptions only. [Upstream #1552](https://github.com/vincentmakes/turbo-ea/pull/1552)
 - The security policy explains when to request a CVE and requires explicit approval before publication. [Upstream #1554](https://github.com/vincentmakes/turbo-ea/pull/1554)
+
+## [2.254.0] - 2026-12-26
+
+### Added
+
+- Administrators can delegate rate limiting to an API gateway or service mesh. Application limits stay on by default.
+
+### Changed
+
+- The OpenAPI specification describes authentication, payload limits and error responses. Clients should check the updated contract before sending large imports or batches.
+- Native ArchiMate files and BPMN diagrams support up to 10 MiB of XML. Oversized optional previews no longer prevent saving.
+
+### Security
+
+- Invitation and password reset links use single-use tokens outside the query string. Changing the email address or sign-in provider invalidates existing links. Reissue outstanding links in the old format.
+- Sign-in now protects private settings and card logos. SSO-protected diagrams and portals reveal their names only after sign-in.
 
 ## [2.253.1] - 2026-12-26
 

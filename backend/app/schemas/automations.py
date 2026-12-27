@@ -6,9 +6,13 @@ import re
 import uuid
 from typing import Annotated, Any, Literal
 
+from fastapi import Path
 from pydantic import BaseModel, Field, SecretStr, StringConstraints, model_validator
 
+from app.schemas.integer_limits import OutputCount, output_range
+from app.schemas.string_limits import SerializedTimestamp, SerializedUUID, documented_length
 from app.services.automations import settings as automation_settings
+from app.services.automations.model import MAX_ACTIONS
 
 
 class ProblemOut(BaseModel):
@@ -57,28 +61,31 @@ class RuleIn(_StorableText):
     subject_type: str = Field(max_length=100)
     trigger: dict[str, Any]
     conditions: dict[str, Any] | None = None
-    actions: list[dict[str, Any]] = Field(default_factory=list)
+    # The rule service reports too_many_actions for saved rules and test runs.
+    actions: list[dict[str, Any]] = Field(
+        default_factory=list, json_schema_extra={"maxItems": MAX_ACTIONS}
+    )
     options: dict[str, Any] = Field(default_factory=dict)
     enabled: bool = False
 
 
 class RuleOut(BaseModel):
-    id: str
-    name: str
+    id: SerializedUUID
+    name: Annotated[str, documented_length(200)]
     description: str
-    subject_type: str
+    subject_type: Annotated[str, documented_length(100)]
     enabled: bool
     trigger: dict[str, Any]
     conditions: dict[str, Any]
     actions: list[dict[str, Any]]
     options: dict[str, Any]
-    template_key: str | None = None
-    last_run_at: str | None = None
-    last_outcome: str | None = None
-    created_at: str | None = None
-    updated_at: str | None = None
-    created_by: str | None = None
-    updated_by: str | None = None
+    template_key: Annotated[str, documented_length(100)] | None = None
+    last_run_at: SerializedTimestamp | None = None
+    last_outcome: Annotated[str, documented_length(20)] | None = None
+    created_at: SerializedTimestamp | None = None
+    updated_at: SerializedTimestamp | None = None
+    created_by: SerializedUUID | None = None
+    updated_by: SerializedUUID | None = None
     problems: list[ProblemOut] = Field(default_factory=list)
     warnings: list[ProblemOut] = Field(default_factory=list)
 
@@ -112,10 +119,10 @@ class UseTemplateIn(_StorableText):
 class CardRunsOut(BaseModel):
     """The runs about one card that are still kept; all but ``count`` null when there is none."""
 
-    count: int
+    count: OutputCount
     last_state: str | None = None
     last_rule_name: str | None = None
-    last_started_at: str | None = None
+    last_started_at: SerializedTimestamp | None = None
 
 
 class DraftIn(RuleIn):
@@ -136,18 +143,18 @@ class RunNowIn(BaseModel):
 
 
 class HoldsCleared(BaseModel):
-    cleared: int
+    cleared: OutputCount
 
 
 class OverviewOut(BaseModel):
-    rules: int
-    enabled: int
-    executions_30d: int
-    failed_30d: int
+    rules: OutputCount
+    enabled: OutputCount
+    executions_30d: OutputCount
+    failed_30d: OutputCount
 
 
 class JobStarted(BaseModel):
-    job_id: str
+    job_id: SerializedUUID
     rule_id: str
     kind: str
     state: str
@@ -157,15 +164,15 @@ class JobOut(JobStarted):
     progress: dict[str, Any]
     result: dict[str, Any] | None = None
     error: str | None = None
-    started_at: str | None = None
-    finished_at: str | None = None
+    started_at: SerializedTimestamp | None = None
+    finished_at: SerializedTimestamp | None = None
 
 
 class JobBusyBody(BaseModel):
     error: Literal["job_busy"] = "job_busy"
     #: The running job's id when the caller started it; null for another person's job or a
     #: scheduled scan, which the caller cannot follow.
-    job_id: str | None
+    job_id: SerializedUUID | None
     job_kind: str
 
 
@@ -186,27 +193,34 @@ class RulePausedDetail(BaseModel):
 
 
 class RunOut(BaseModel):
-    id: str
-    rule_id: str
-    rule_name: str | None = None
-    subject_id: str | None = None
-    subject_type: str | None = None
-    subject_name: str | None = None
-    trigger_kind: str
-    state: str
-    batch_id: str | None = None
-    execution_id: str
+    id: SerializedUUID
+    rule_id: SerializedUUID
+    rule_name: Annotated[str, documented_length(200)] | None = None
+    subject_id: SerializedUUID | None = None
+    subject_type: Annotated[str, documented_length(100)] | None = None
+    subject_name: Annotated[str, documented_length(500)] | None = None
+    trigger_kind: Annotated[str, documented_length(40)]
+    state: Annotated[str, documented_length(20)]
+    batch_id: SerializedUUID | None = None
+    execution_id: SerializedUUID
     summary: dict[str, Any] = Field(default_factory=dict)
     error: str | None = None
-    started_at: str
-    finished_at: str | None = None
+    started_at: SerializedTimestamp
+    finished_at: SerializedTimestamp | None = None
 
 
 class SettingsOut(BaseModel):
     fallback_user_id: uuid.UUID | None = None
-    max_cards_per_scan: int
-    notify_window_minutes: int
-    webhook_allow_hosts: list[str]
+    max_cards_per_scan: Annotated[
+        int,
+        output_range(
+            automation_settings.MIN_MAX_CARDS_PER_SCAN, automation_settings.MAX_MAX_CARDS_PER_SCAN
+        ),
+    ]
+    notify_window_minutes: Annotated[
+        int, output_range(0, automation_settings.MAX_NOTIFY_WINDOW_MINUTES)
+    ]
+    webhook_allow_hosts: list[Annotated[str, documented_length(253)]]
 
 
 class SettingsIn(BaseModel):
@@ -226,10 +240,16 @@ class SettingsIn(BaseModel):
     )
 
 
+_SECRET_NAME_MAX_CHARS = 50
+WebhookSecretNamePath = Annotated[
+    str, Path(json_schema_extra={"maxLength": _SECRET_NAME_MAX_CHARS})
+]
+
+
 class WebhookSecretIn(_StorableText):
     # The service words the real limits; this bounds only what would cost the server to read.
     value: SecretStr = Field(max_length=10_000)
 
 
 class WebhookSecretsOut(BaseModel):
-    names: list[str]
+    names: list[Annotated[str, documented_length(_SECRET_NAME_MAX_CHARS)]]

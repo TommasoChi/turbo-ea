@@ -1,9 +1,14 @@
 """Community catalogue, publisher trust and installed extension contracts."""
 
 from datetime import datetime
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field
+
+from app.core.extension_trust_store import PUBLISHER_PATTERN
+from app.schemas.integer_limits import output_range
+from app.schemas.string_limits import documented_length
+from app.services.extensions.community_catalog import MAX_CODE_BUNDLE_BYTES
 
 
 class EntitlementOut(BaseModel):
@@ -65,7 +70,7 @@ class CommunityItemOut(BaseModel):
     version: str
     core_min: str
     capabilities: list[str]
-    size: int
+    size: Annotated[int, output_range(1, MAX_CODE_BUNDLE_BYTES)]
     published_at: str
     installed_version: str | None = None
     update_available: bool = False
@@ -101,14 +106,34 @@ class CommunityCatalogOut(BaseModel):
 
 
 class PublisherExtensionOut(BaseModel):
-    key: str
-    name: str
-    version: str
+    # The installed Extension columns, including imported rows.
+    key: Annotated[str, documented_length(64)]
+    name: Annotated[str, documented_length(255)]
+    version: Annotated[str, documented_length(32)]
 
 
 class TrustedPublisherOut(BaseModel):
-    publisher: str
-    fingerprint: str
+    publisher: Annotated[
+        str,
+        Field(
+            json_schema_extra={
+                "minLength": 1,
+                "maxLength": 39,
+                # JSON Schema uses ECMA-262; this keeps Python's strict end anchor.
+                "pattern": PUBLISHER_PATTERN.pattern.replace(r"\Z", r"(?![\s\S])"),
+            }
+        ),
+    ]
+    fingerprint: Annotated[
+        str,
+        Field(
+            json_schema_extra={
+                "minLength": 79,
+                "maxLength": 79,
+                "pattern": r"^[0-9a-f]{4}(?: [0-9a-f]{4}){15}$",
+            }
+        ),
+    ]
     source: Literal["server", "app"]
     # Snapshots of the display name and time; null for a server entry.
     trusted_by: str | None = None
@@ -127,3 +152,32 @@ class TrustPublisherIn(BaseModel):
     # was shown only confirms it.
     key: str = Field(min_length=2, max_length=64, pattern=r"^[a-z0-9][a-z0-9-]{1,63}$")
     fingerprint: str = Field(min_length=1, max_length=100)
+
+
+class PublisherPermissionError(BaseModel, extra="forbid"):
+    detail: Literal["Insufficient permissions"]
+
+
+class PublisherWritePermissionError(BaseModel, extra="forbid"):
+    detail: Literal["Insufficient permissions", "Cross-origin request refused"]
+
+
+class PublisherRefusalDetail(BaseModel, extra="forbid"):
+    code: Literal[
+        "in_app_trust_disabled",
+        "not_a_full_extension",
+        "fingerprint_mismatch",
+        "publisher_key_mismatch",
+        "publisher_key_unusable",
+        "publisher_set_on_server",
+        "publisher_not_trusted",
+        "community_disabled",
+        "not_in_catalogue",
+        "revoked",
+        "catalogue_unreachable",
+    ]
+    message: str
+
+
+class PublisherRefusalError(BaseModel, extra="forbid"):
+    detail: PublisherRefusalDetail

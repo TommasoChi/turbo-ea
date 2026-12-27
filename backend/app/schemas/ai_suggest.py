@@ -6,6 +6,8 @@ from typing import Any
 
 from pydantic import BaseModel, Field
 
+from app.schemas.integer_limits import JS_SAFE_INTEGER
+
 
 class AiSuggestRequest(BaseModel):
     type_key: str = Field(..., min_length=1, max_length=100)
@@ -46,11 +48,13 @@ class AiSuggestResponse(BaseModel):
 class PortfolioInsightsRequest(BaseModel):
     """Summary data for AI portfolio analysis."""
 
-    total_apps: int = Field(0, ge=0)
+    total_apps: int = Field(default=0, ge=0, le=JS_SAFE_INTEGER)
     group_by: str | None = None
     color_by: str | None = None
+    # The report sends every group. The AI service ranks them before taking the top 30.
     groups: list[dict] = Field(
         default_factory=list,
+        max_length=10000,
         description="List of {name, count, breakdown} dicts summarising each group",
     )
     attribute_summary: dict = Field(
@@ -63,6 +67,7 @@ class PortfolioInsightsRequest(BaseModel):
     )
     active_filters: list[str] = Field(
         default_factory=list,
+        max_length=500,
         description="Human-readable descriptions of active filters",
     )
 

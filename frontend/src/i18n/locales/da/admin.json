@@ -1108,7 +1108,7 @@
   "settings.smtp.fromAddress": "Afsenderadresse",
   "settings.smtp.useTls": "Brug TLS",
   "settings.smtp.appBaseUrl": "Applikationens base-URL",
-  "settings.smtp.appBaseUrlHelper": "Bruges i e-mail-notifikationslinks. Lad være tom for localhost.",
+  "settings.smtp.appBaseUrlHelper": "Angiv den URL, som brugerne åbner appen med. Den er nødvendig for at sende invitationer og mails om oprettelse eller nulstilling af adgangskoder.",
   "settings.smtp.sendTest": "Send test-e-mail",
   "settings.smtp.sending": "Sender...",
   "settings.smtp.testSent": "Test-e-mail sendt til {{email}}",

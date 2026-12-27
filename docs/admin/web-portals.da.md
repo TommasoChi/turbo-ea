@@ -123,7 +123,7 @@ Hver portal har en **adgangstilstand**, der styrer, hvem der kan åbne den:
 | Tilstand | Adfærd |
 |----------|--------|
 | **Alle med linket** | Når portalen er udgivet, er den offentligt læsbar — alle, der kender URL'en, kan se den. Dette er standard og den hidtidige adfærd. |
-| **Log ind med SSO** | Besøgende skal godkendes hos din organisations identitetsudbyder, før nogen portaldata vises. |
+| **Log ind med SSO** | Besøgende skal godkendes hos din organisations identitetsudbyder, før de kan se portalens navn eller indhold. |
 
 **SSO-tilstand** genbruger det single sign-on, du allerede har konfigureret under **Admin > Indstillinger > Godkendelse**, og beskytter portaler **uden** at administrere ekstra brugere:
 

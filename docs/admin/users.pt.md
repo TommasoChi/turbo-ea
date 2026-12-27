@@ -47,6 +47,8 @@ O estado do filtro, colunas visíveis, largura das colunas, largura da barra lat
 - Um registro de convite SSO também é criado, então se o usuário fizer login via SSO, ele receberá automaticamente o papel pré-atribuído
 - Se nenhuma senha for definida (uma conta «Configuração Pendente»), um token de uso único para configuração de senha é gerado. Se você marcar «Enviar e-mail de convite», ele é entregue como um link para definir a senha; caso contrário, o usuário define a senha no primeiro login pela opção «Esqueci minha senha» na página de login, que funciona mesmo que nunca tenha tido uma senha
 
+Nas contas locais, o link para definir a senha expira após **24 horas** e o link para a redefinir após **1 hora**. Cada link só pode ser utilizado uma vez. Ao solicitar um novo link, invalida o anterior. Se a página for recarregada antes de terminar, volte a abrir o último e-mail recebido. Se o link tiver expirado, selecione **Esqueci minha senha** para solicitar outro.
+
 #### Editando um Usuário
 
 Clique no **ícone de edição** em qualquer linha de usuário para abrir o diálogo de Editar Usuário. Você pode alterar:

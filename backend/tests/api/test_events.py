@@ -235,8 +235,10 @@ class TestEventStreamVisibility:
 
 
 class _FakeRequest:
-    def __init__(self) -> None:
-        self.cookies: dict[str, str] = {}
+    def __init__(self, token: str) -> None:
+        self.cookies = {"access_token": token}
+        self.headers: dict[str, str] = {}
+        self.query_params: dict[str, str] = {}
 
     async def is_disconnected(self) -> bool:
         return False
@@ -251,7 +253,7 @@ async def _open(db, monkeypatch, user, **kwargs):
 
     monkeypatch.setattr(events, "async_session", session_factory_for(db))
     response = await events.event_stream(
-        _FakeRequest(), token=create_access_token(user.id, user.role), **kwargs
+        _FakeRequest(create_access_token(user.id, user.role)), **kwargs
     )
     body = response.body_iterator
     hello = await _read(body)
@@ -635,7 +637,7 @@ class TestEventStreamRouteSendTimeout:
         monkeypatch.setattr(events, "async_session", session_factory_for(db))
         admin = events_env["admin"]
         response = await events.event_stream(
-            _FakeRequest(), token=create_access_token(admin.id, admin.role)
+            _FakeRequest(create_access_token(admin.id, admin.role))
         )
         try:
             assert type(response) is events.EventStreamResponse
@@ -658,7 +660,7 @@ class TestEventStreamRouteSendTimeout:
         admin = events_env["admin"]
         before = len(event_bus._subscribers)
         response = await events.event_stream(
-            _FakeRequest(), token=create_access_token(admin.id, admin.role)
+            _FakeRequest(create_access_token(admin.id, admin.role))
         )
         stream_ids: list[str] = []
 
@@ -742,13 +744,44 @@ class TestEventStreamHoldsNoSession:
         generate_body = source.split("async def generate()", 1)[1]
         assert "db" not in generate_body
 
+    @pytest.mark.parametrize(
+        ("query", "headers"),
+        [
+            ("token=synthetic", {}),
+            ("token=", {}),
+            ("token=synthetic&token=", {"Cookie": "access_token=placeholder"}),
+            ("token=synthetic", {"Authorization": "Bearer placeholder"}),
+        ],
+    )
+    async def test_stream_rejects_url_credentials(self, query, headers):
+        from fastapi import HTTPException, Request
+
+        from app.api.v1.events import event_stream
+
+        request = Request(
+            {
+                "type": "http",
+                "method": "GET",
+                "headers": [(k.lower().encode(), v.encode()) for k, v in headers.items()],
+                "query_string": query.encode(),
+            }
+        )
+        with pytest.raises(HTTPException) as exc:
+            await event_stream(request)
+        assert exc.value.status_code == 400
+        assert "synthetic" not in exc.value.detail
+        assert "Bearer" in exc.value.detail
+        assert "cookie" in exc.value.detail
+
     async def test_stream_rejects_missing_token(self, client):
         """Auth still rejected before any session is opened."""
         resp = await client.get("/api/v1/events/stream")
         assert resp.status_code == 401
 
     async def test_stream_rejects_invalid_token(self, client):
-        resp = await client.get("/api/v1/events/stream?token=not-a-real-jwt")
+        resp = await client.get(
+            "/api/v1/events/stream", headers={"Authorization": "Bearer not-a-real-jwt"}
+        )
         assert resp.status_code == 401
 
 
@@ -776,7 +809,10 @@ class TestPoolSettings:
 
 
 class TestEventStreamImpersonation:
-    async def test_a_query_token_keeps_its_impersonation(self, client, db, monkeypatch, events_env):
+    @pytest.mark.parametrize("use_bearer", [False, True])
+    async def test_stream_keeps_its_impersonation(
+        self, client, db, monkeypatch, events_env, use_bearer
+    ):
         from fastapi import HTTPException
 
         from app.services.event_bus import request_impersonation
@@ -796,7 +832,11 @@ class TestEventStreamImpersonation:
         admin = events_env["admin"]
         token = create_access_token(admin.id, admin.role, impersonated_role="viewer")
 
-        resp = await client.get(f"/api/v1/events/stream?token={token}")
+        headers = {"Cookie": f"access_token={token}"}
+        if use_bearer:
+            headers["Authorization"] = f"Bearer {token}"
+            headers["Cookie"] = "access_token=invalid"
+        resp = await client.get("/api/v1/events/stream", headers=headers)
 
         assert resp.status_code == 418
         assert seen == [(str(admin.id), "viewer")]
@@ -808,7 +848,7 @@ async def _open_token(db, monkeypatch, token, **kwargs):
 
     monkeypatch.setattr(events, "async_session", session_factory_for(db))
     monkeypatch.setattr(events, "STREAM_RECHECK_SECONDS", 0.05)
-    response = await events.event_stream(_FakeRequest(), token=token, **kwargs)
+    response = await events.event_stream(_FakeRequest(token), **kwargs)
     body = response.body_iterator
     assert (await _read(body))["event"] == "event.stream.hello"
     return body

@@ -59,6 +59,7 @@ import OrgLinkCell, { LINK_CELL_SX } from "./OrgLinkCell";
 import PoolsAndLanesTable from "./PoolsAndLanesTable";
 import { isEditingCell } from "./editingCell";
 import { api } from "@/api/client";
+import { draftPayload } from "./draftPayload";
 import { failureMessage, wordFailure } from "@/lib/failureMessage";
 import { useDateFormat } from "@/hooks/useDateFormat";
 import { useLatestRequest } from "@/hooks/useLatestRequest";
@@ -324,10 +325,7 @@ export default function ProcessFlowTab({ processId, processName, initialSubTab }
       } catch {
         // SVG generation optional
       }
-      await api.post(`/bpm/processes/${processId}/flow/drafts`, {
-        bpmn_xml: bpmnXml,
-        svg_thumbnail: svgThumbnail,
-      });
+      await api.post(`/bpm/processes/${processId}/flow/drafts`, draftPayload(bpmnXml, svgThumbnail));
       setShowTemplateChooser(false);
       setSubTab(1);
       void loadDrafts();

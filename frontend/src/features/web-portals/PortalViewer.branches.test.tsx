@@ -225,7 +225,6 @@ function card(overrides: Partial<PortalCard> = {}): PortalCard {
 const PUBLIC_GATE: PortalGate = { access_mode: "public", name: "Application Landscape" };
 const SSO_GATE: PortalGate = {
   access_mode: "sso",
-  name: "Restricted Portal",
   sso: {
     provider_name: "Entra ID",
     client_id: "client-1",
@@ -362,7 +361,7 @@ describe("PortalViewer SSO gate", () => {
     script({ gate: SSO_GATE, portal: locked() });
     const user = userEvent.setup();
     renderPortal();
-    expect(await screen.findByText("Restricted Portal")).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Sign in" })).toBeVisible();
     expect(screen.getByText(/this portal is restricted/i)).toBeInTheDocument();
     expect(window.location.href).toBe("");
 
@@ -370,6 +369,16 @@ describe("PortalViewer SSO gate", () => {
     const url = new URL(window.location.href);
     expect(url.origin + url.pathname).toBe("https://idp.example.com/authorize");
     expect(url.searchParams.has("prompt")).toBe(false);
+  });
+
+  it("uses the authorised portal name even if a legacy gate gives a different one", async () => {
+    script({
+      gate: { ...SSO_GATE, name: "Old gate name" },
+      portal: portal({ name: "Current portal" }),
+    });
+    renderPortal();
+    expect(await screen.findByRole("heading", { name: "Current portal" })).toBeVisible();
+    expect(screen.queryByText("Old gate name")).toBeNull();
   });
 
   it("says single sign-on is unavailable when the gate carries no usable config", async () => {
@@ -600,8 +609,10 @@ describe("PortalViewer card tile", () => {
     // Stakeholders as initials
     expect(inTile.getByText("AL")).toBeInTheDocument();
     expect(inTile.getByText("GH")).toBeInTheDocument();
-    // Logo comes from the unauthenticated card logo route.
-    expect(tile.querySelector("img[src^='/api/v1/cards/c1/logo']")).not.toBeNull();
+    expect(tile.querySelector("img")).toHaveAttribute(
+      "src",
+      `/api/v1/web-portals/public/${SLUG}/cards/c1/logo?v=2026-01-01T00%3A00%3A00Z`,
+    );
     expect(inTile.getByText("91% data quality")).toBeInTheDocument();
   });
 

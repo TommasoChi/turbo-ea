@@ -47,6 +47,8 @@ Filterzustand, sichtbare Spalten, Spaltenbreiten, die Sidebar-Breite und ihr Ein
 - Ein SSO-Einladungsdatensatz wird ebenfalls erstellt, sodass der Benutzer bei SSO-Anmeldung automatisch die zugewiesene Rolle erhält
 - Wenn kein Passwort gesetzt ist (ein Konto mit «Einrichtung ausstehend»), wird ein einmaliges Passwort-Einrichtungstoken generiert. Wenn Sie «Einladungs-E-Mail senden» aktivieren, wird es als Link zum Festlegen des Passworts zugestellt; andernfalls legt der Benutzer sein Passwort beim ersten Anmelden über die Option «Passwort vergessen» auf der Anmeldeseite fest – was auch funktioniert, obwohl er nie ein Passwort hatte
 
+Bei lokalen Konten ist der Link zum Festlegen des Passworts **24 Stunden** gültig, der Link zum Zurücksetzen **1 Stunde**. Jeder Link kann nur einmal verwendet werden. Wenn Sie einen neuen Link anfordern, wird der vorherige ungültig. Falls die Seite neu geladen wird, bevor Sie fertig sind, öffnen Sie die letzte E-Mail erneut. Ist der Link abgelaufen, wählen Sie **Passwort vergessen**, um einen neuen anzufordern.
+
 #### Einen Benutzer bearbeiten
 
 Klicken Sie auf das **Bearbeitungssymbol** in einer beliebigen Benutzerzeile, um den Dialog «Benutzer bearbeiten» zu öffnen. Sie können ändern:

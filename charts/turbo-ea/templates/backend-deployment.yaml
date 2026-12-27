@@ -87,6 +87,8 @@ spec:
             # with the client address on every proxied location.
             - name: TRUST_PROXY_HEADERS
               value: {{ .Values.backend.trustProxyHeaders | quote }}
+            - name: RATELIMIT_ENABLED
+              value: {{ .Values.backend.rateLimitEnabled | quote }}
             - name: SEED_DEMO
               value: {{ .Values.seed.demo | quote }}
             - name: SEED_BPM

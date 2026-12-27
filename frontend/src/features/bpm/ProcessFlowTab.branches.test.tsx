@@ -803,6 +803,19 @@ describe("ProcessFlowTab without a published flow", () => {
     expect(await screen.findByText("Revision 4")).toBeInTheDocument();
   });
 
+  it("creates a draft without a preview if the generated SVG exceeds 10 MiB", async () => {
+    viewerState.svg = "x".repeat(10 * 1024 * 1024 + 1);
+    script({ published: null, drafts: [] });
+    const user = renderTab();
+    await user.click(await screen.findByRole("button", { name: /New Draft from Template/ }));
+    await user.click(screen.getByRole("button", { name: "Pick Template" }));
+    const path = `${BASE}/flow/drafts`;
+    await waitFor(() => expect(mockApi.callsOf("post", path)).toHaveLength(1));
+    const body = mockApi.callsOf("post", path)[0].body as { bpmn_xml: string; svg_thumbnail?: string | null };
+    expect(body.bpmn_xml).toBe("<xml>test</xml>");
+    expect(body.svg_thumbnail).toBeNull();
+  });
+
   it("creates a first draft from a template with a generated thumbnail", async () => {
     script({ published: null, drafts: [] });
     const user = renderTab();

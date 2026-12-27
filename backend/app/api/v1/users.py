@@ -3,14 +3,15 @@ from __future__ import annotations
 import copy
 import uuid
 from datetime import UTC, datetime
-from typing import Literal
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import get_current_user
+from app.api.deps import get_current_user, path_uuid_or_404
+from app.core.password_links import generate_setup_token, token_digest
 from app.core.security import hash_password
 from app.core.user_eligibility import eligible_stakeholder_user
 from app.database import get_db
@@ -22,7 +23,9 @@ from app.models.user import (
     NOTIFICATION_TYPE_SPECS,
     User,
 )
-from app.schemas.auth import StakeholderCandidateResponse
+from app.schemas.auth import AccountEmail, StakeholderCandidateResponse
+from app.schemas.string_limits import documented_length
+from app.schemas.uuid_path import UUIDPath, UUIDString, parse_path_uuid
 from app.services import (
     admin_guard,
     audit_changes,
@@ -30,6 +33,8 @@ from app.services import (
     audit_log,
     custom_locale_store,
     directory_roles,
+    email_service,
+    password_links,
     proxy_auth_service,
     stakeholder_service,
 )
@@ -56,12 +61,12 @@ SUPPORTED_LOCALES = {"en", "de", "fr", "es", "it", "pt", "zh", "ru", "da", "ar"}
 
 
 class UserCreate(BaseModel):
-    email: EmailStr
-    display_name: str
+    email: AccountEmail
+    display_name: Annotated[str, documented_length(200)]
     password: str | None = None
     # Omitted (or null) means "the default role" — the one flagged in
     # Admin → Users & Roles → Roles, resolved in ``create_user`` (#1388).
-    role: str | None = None
+    role: Annotated[str, documented_length(50)] | None = None
     send_email: bool = False
     # Optional — when set, forces the auth provider on the new user.
     # When None, falls back to the legacy heuristic (local iff a password is
@@ -72,13 +77,14 @@ class UserCreate(BaseModel):
 
 
 class UserUpdate(BaseModel):
-    display_name: str | None = None
-    email: EmailStr | None = None
-    role: str | None = None
+    display_name: Annotated[str, documented_length(200)] | None = None
+    email: AccountEmail | None = None
+    role: Annotated[str, documented_length(50)] | None = None
     is_active: bool | None = None
     password: str | None = None
-    locale: str | None = None
-    auth_provider: str | None = None  # admin only: "local" or "sso"
+    locale: Annotated[str, documented_length(10)] | None = None
+    # Keep permission checks ahead of the handler's provider validation.
+    auth_provider: Annotated[str, Field(json_schema_extra={"enum": ["local", "sso"]})] | None = None
 
 
 class NotificationPreferencesUpdate(BaseModel):
@@ -105,7 +111,7 @@ class UiPreferencesUpdate(BaseModel):
     # Enabled Draw.io "More Shapes" libraries the user chose to remember, in the
     # order Draw.io reports them (e.g. ["general", "uml", "archimate3"]). Restored
     # as the embedded editor's `libs` URL param so the selection survives sessions.
-    diagram_libraries: list[str] | None = None
+    diagram_libraries: list[str] | None = Field(default=None, max_length=500)
 
 
 class InvitationCreate(BaseModel):
@@ -115,17 +121,17 @@ class InvitationCreate(BaseModel):
 
 
 class UserBulkUpdateFields(BaseModel):
-    role: str | None = None
+    role: Annotated[str, documented_length(50)] | None = None
     is_active: bool | None = None
 
 
 class UserBulkUpdate(BaseModel):
-    ids: list[str]
+    ids: list[UUIDString] = Field(max_length=10_000)
     updates: UserBulkUpdateFields
 
 
 class UserBulkDelete(BaseModel):
-    ids: list[str]
+    ids: list[UUIDString] = Field(max_length=10_000)
 
 
 def _user_response(u: User, *, role_managed: bool) -> dict:
@@ -337,9 +343,12 @@ async def list_invitations(
     return [_invitation_response(inv) for inv in result.scalars().all()]
 
 
+_INVITE_URL_ERROR = "Set a valid application base URL in email settings before sending invitations."
+
+
 @router.post("/invitations/{invitation_id}/resend")
 async def resend_invitation_by_invitation(
-    invitation_id: str,
+    invitation_id: UUIDPath,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
@@ -353,31 +362,51 @@ async def resend_invitation_by_invitation(
     await PermissionService.require_permission(db, current_user, "admin.users")
 
     inv_result = await db.execute(
-        select(SsoInvitation).where(SsoInvitation.id == uuid.UUID(invitation_id))
+        select(SsoInvitation).where(SsoInvitation.id == path_uuid_or_404(invitation_id))
     )
     inv = inv_result.scalar_one_or_none()
     if not inv:
         raise HTTPException(404, "Invitation not found")
 
-    from app.services.email_service import _get_app_title, send_notification_email
+    base_url = email_service.resolve_app_base_url()
+    if not base_url:
+        raise HTTPException(400, _INVITE_URL_ERROR)
 
-    user_result = await db.execute(select(User).where(User.email == inv.email))
+    user_result = await db.execute(
+        select(User)
+        .where(User.email == inv.email)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
     matching_user = user_result.scalar_one_or_none()
 
     sso_cfg = await get_sso_config(db)
     sso_enabled = sso_cfg.get("enabled", False)
+    setup_token = None
+    if (
+        matching_user
+        and matching_user.auth_provider == "local"
+        and matching_user.password_setup_token
+        and not sso_enabled
+    ):
+        setup_token = password_links.rotate_setup_token(matching_user)
+    await db.commit()
     title, message, link = _build_invite_email(
-        app_title=_get_app_title(),
-        setup_token=matching_user.password_setup_token if matching_user else None,
+        app_title=email_service._get_app_title(),
+        setup_token=setup_token,
         sso_enabled=sso_enabled,
     )
 
     try:
-        sent = await send_notification_email(to=inv.email, title=title, message=message, link=link)
+        sent = await email_service.send_notification_email(
+            to=inv.email, title=title, message=message, link=link, base_url=base_url
+        )
     except Exception as exc:
         import logging
 
-        logging.getLogger(__name__).exception("Failed to resend invitation email to %s", inv.email)
+        logging.getLogger(__name__).error(
+            "Failed to resend invitation email (%s)", type(exc).__name__
+        )
         raise HTTPException(
             502,
             "Failed to send invitation email. Check the email settings and "
@@ -405,7 +434,7 @@ async def resend_invitation_by_invitation(
 
 @router.delete("/invitations/{invitation_id}", status_code=204)
 async def delete_invitation(
-    invitation_id: str,
+    invitation_id: UUIDPath,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
@@ -413,7 +442,7 @@ async def delete_invitation(
     await PermissionService.require_permission(db, current_user, "admin.users")
 
     result = await db.execute(
-        select(SsoInvitation).where(SsoInvitation.id == uuid.UUID(invitation_id))
+        select(SsoInvitation).where(SsoInvitation.id == path_uuid_or_404(invitation_id))
     )
     inv = result.scalar_one_or_none()
     if not inv:
@@ -769,11 +798,11 @@ async def bulk_delete_users(
 
 @router.get("/{user_id}")
 async def get_user(
-    user_id: str,
+    user_id: UUIDPath,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    result = await db.execute(select(User).where(User.id == uuid.UUID(user_id)))
+    result = await db.execute(select(User).where(User.id == path_uuid_or_404(user_id)))
     u = result.scalar_one_or_none()
     if not u:
         raise HTTPException(404, "User not found")
@@ -921,11 +950,9 @@ async def create_user(
     pw_hash = hash_password(body.password) if body.password else None
 
     # For local accounts created without a password, generate a single-use
-    # setup token. The invite email links to /auth/set-password?token=<...>
+    # setup token. The invite email links to /auth/set-password#token=<...>
     # so the user picks their own password — the password never has to
     # travel through an import sheet or the admin's clipboard.
-    from app.api.v1.auth import generate_setup_token
-
     setup_token = generate_setup_token() if auth_provider == "local" and not body.password else None
 
     u = User(
@@ -934,7 +961,7 @@ async def create_user(
         password_hash=pw_hash,
         role=role_key,
         auth_provider=auth_provider,
-        password_setup_token=setup_token,
+        password_setup_token=token_digest(setup_token) if setup_token else None,
     )
     db.add(u)
 
@@ -971,7 +998,6 @@ async def create_user(
         },
     )
     await db.commit()
-    await db.refresh(u)
 
     # Send invitation email if requested. The user has already been
     # committed above, so we don't roll back on email failure — instead
@@ -979,17 +1005,22 @@ async def create_user(
     # and re-send (e.g. via the test-email endpoint after fixing creds).
     response = _RoleLock.from_sso(sso_cfg).response(u)
     if body.send_email:
-        from app.services.email_service import _get_app_title, send_notification_email
+        base_url = email_service.resolve_app_base_url()
+        if not base_url:
+            response["email_sent"] = False
+            response["email_error"] = f"The account was created. {_INVITE_URL_ERROR}"
+            return response
 
         invite_title, invite_message, invite_link = _build_invite_email(
-            app_title=_get_app_title(),
-            setup_token=u.password_setup_token,
+            app_title=email_service._get_app_title(),
+            setup_token=setup_token,
             sso_enabled=sso_enabled,
         )
 
         try:
-            sent = await send_notification_email(
+            sent = await email_service.send_notification_email(
                 to=email,
+                base_url=base_url,
                 title=invite_title,
                 message=invite_message,
                 link=invite_link,
@@ -1024,9 +1055,10 @@ def _build_invite_email(
     if setup_token and not sso_enabled:
         invite_message = (
             f"You have been invited to join {app_title}. "
-            "Click the button below to set your password and get started."
+            "Click the button below to set your password and get started. "
+            "The link expires in 24 hours."
         )
-        invite_link = f"/auth/set-password?token={setup_token}"
+        invite_link = f"/auth/set-password#token={setup_token}"
     elif sso_enabled:
         invite_message = (
             f"You have been invited to join {app_title}. Click the button below to sign in."
@@ -1044,7 +1076,7 @@ def _build_invite_email(
 
 @router.patch("/{user_id}")
 async def update_user(
-    user_id: str,
+    user_id: UUIDPath,
     body: UserUpdate,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
@@ -1054,9 +1086,12 @@ async def update_user(
     if not is_admin and not is_self:
         raise HTTPException(403, "Admin only or own profile")
 
-    target = select(User).where(User.id == uuid.UUID(user_id))
-    if is_admin and {"role", "is_active"} & body.model_fields_set:
+    target = select(User).where(User.id == path_uuid_or_404(user_id))
+    changes_access = is_admin and bool({"role", "is_active"} & body.model_fields_set)
+    if changes_access:
         await _lock_account_changes(db, current_user)
+    # Refresh the row under lock so a concurrent password link cannot survive this edit.
+    if changes_access or {"email", "auth_provider", "password"} & body.model_fields_set:
         target = target.with_for_update(key_share=True).execution_options(populate_existing=True)
     result = await db.execute(target)
     u = result.scalar_one_or_none()
@@ -1155,17 +1190,13 @@ async def update_user(
         if u.auth_provider == "sso":
             raise HTTPException(400, "Cannot set password for SSO users")
         u.password_hash = hash_password(data.pop("password"))
-        # Setting a password from the admin side invalidates the one-time
-        # setup link (so the legacy email link can no longer overwrite the
-        # admin-chosen password). The matching SsoInvitation row is NOT
-        # deleted here: the *user* hasn't accepted yet — admin merely set
-        # their credentials on their behalf. The invitation stays on the
-        # Pending list so admin can still resend it, and disappears once
-        # the user signs in for the first time (#539).
-        u.password_setup_token = None
 
     for field, value in data.items():
         setattr(u, field, value)
+
+    if sets_password or u.email != before["email"] or u.auth_provider != before["auth_provider"]:
+        # Updating credentials does not mean the user accepted their invitation (#539).
+        password_links.invalidate(u)
 
     if "is_active" in data:
         await rescore_stakeholder_users(db, [u.id])
@@ -1204,7 +1235,7 @@ async def update_user(
 
 @router.post("/{user_id}/unlock")
 async def unlock_user(
-    user_id: str,
+    user_id: UUIDPath,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
@@ -1218,7 +1249,7 @@ async def unlock_user(
     await PermissionService.require_permission(db, current_user, "admin.users")
 
     try:
-        uid = uuid.UUID(user_id)
+        uid = parse_path_uuid(user_id)
     except ValueError as exc:
         raise HTTPException(404, "User not found") from exc
     result = await db.execute(select(User).where(User.id == uid))
@@ -1254,7 +1285,7 @@ async def unlock_user(
 
 @router.delete("/{user_id}", status_code=204)
 async def delete_user(
-    user_id: str,
+    user_id: UUIDPath,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
@@ -1266,7 +1297,7 @@ async def delete_user(
     await _lock_account_changes(db, current_user)
     result = await db.execute(
         select(User)
-        .where(User.id == uuid.UUID(user_id))
+        .where(User.id == path_uuid_or_404(user_id))
         .with_for_update(key_share=True)
         .execution_options(populate_existing=True)
     )

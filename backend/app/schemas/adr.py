@@ -1,9 +1,16 @@
 from __future__ import annotations
 
-from datetime import date, datetime
+from datetime import datetime
 from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field, StringConstraints, model_validator
+
+from app.schemas.date_input import DateInput
+from app.schemas.integer_limits import ImportInteger, OutputImportInteger, output_range
+from app.schemas.string_limits import documented_length
+from app.schemas.uuid_path import UUIDString
+
+DecisionReference = Annotated[str, Field(max_length=100)]
 
 
 class ADRLinkIn(BaseModel):
@@ -21,7 +28,7 @@ class ADRLinkIn(BaseModel):
 class ADRPersonIn(BaseModel):
     """A decision maker or participant: a user of this instance, or a name."""
 
-    user_id: str | None = None
+    user_id: UUIDString | None = None
     name: str | None = Field(None, max_length=255)
 
     model_config = {"extra": "forbid"}
@@ -40,16 +47,16 @@ class ADRCreate(BaseModel):
     consequences: str | None = None
     alternatives_considered: str | None = None
     # Decision ids or reference numbers, saved as ``relates`` links.
-    related_decisions: list[str] = []
-    linked_card_ids: list[str] | None = None
+    related_decisions: list[DecisionReference] = Field([], max_length=500)
+    linked_card_ids: list[UUIDString] | None = Field(default=None, max_length=500)
     # Free-draw diagrams to link (live links); needs ``diagrams.view``.
-    linked_diagram_ids: list[str] | None = Field(None, max_length=500)
+    linked_diagram_ids: list[UUIDString] | None = Field(None, max_length=500)
     links: list[ADRLinkIn] | None = Field(None, max_length=500)
     decision_makers: list[ADRPersonIn] | None = Field(None, max_length=500)
     participants: list[ADRPersonIn] | None = Field(None, max_length=500)
-    decided_on: date | None = None
-    effective_from: date | None = None
-    valid_until: date | None = None
+    decided_on: DateInput | None = None
+    effective_from: DateInput | None = None
+    valid_until: DateInput | None = None
     change_summary: str | None = Field(None, max_length=2000)
 
     # Unknown keys must fail loudly: silently-ignored extras caused the
@@ -64,33 +71,33 @@ class ADRUpdate(BaseModel):
     consequences: str | None = None
     alternatives_considered: str | None = None
     # Replaces the ``relates`` links only; hard links are left untouched.
-    related_decisions: list[str] | None = None
-    status: str | None = None
+    related_decisions: list[DecisionReference] | None = Field(default=None, max_length=500)
+    status: Annotated[str, documented_length(50)] | None = None
     # Extension attributes bag — top-level keys must be namespaced ``ext.*``.
     # Merged shallowly into the stored attributes; a key set to null is removed.
     attributes: dict | None = None
     # Replace-set semantics: the full desired link list. None = leave links
     # unchanged; [] = remove all links.
-    linked_card_ids: list[str] | None = None
+    linked_card_ids: list[UUIDString] | None = Field(default=None, max_length=500)
     # Replace-set semantics: the full desired set of linked diagrams; None =
     # unchanged. Needs ``diagrams.view`` unless empty (then a no-op).
-    linked_diagram_ids: list[str] | None = Field(None, max_length=500)
+    linked_diagram_ids: list[UUIDString] | None = Field(None, max_length=500)
     # Replace-set semantics for each of these; omitted = unchanged. ``links``
     # is the full typed set and cannot be sent with ``related_decisions``.
     links: list[ADRLinkIn] | None = Field(None, max_length=500)
     decision_makers: list[ADRPersonIn] | None = Field(None, max_length=500)
     participants: list[ADRPersonIn] | None = Field(None, max_length=500)
     # An explicit null clears a date or the change summary.
-    decided_on: date | None = None
-    effective_from: date | None = None
-    valid_until: date | None = None
+    decided_on: DateInput | None = None
+    effective_from: DateInput | None = None
+    valid_until: DateInput | None = None
     change_summary: str | None = Field(None, max_length=2000)
 
     model_config = {"extra": "forbid"}
 
 
 class ADRSignatureRequest(BaseModel):
-    user_ids: list[str] = Field(..., min_length=1, max_length=100)
+    user_ids: list[UUIDString] = Field(..., min_length=1, max_length=100)
     message: str | None = None
 
 
@@ -107,7 +114,7 @@ class ADRReviseRequest(BaseModel):
 
     # Decision ids or reference numbers of the amending decisions this
     # revision consolidates; each becomes a ``consolidates`` link.
-    consolidates: list[str] = Field(default_factory=list, max_length=100)
+    consolidates: list[DecisionReference] = Field(default_factory=list, max_length=100)
     change_summary: str | None = Field(default=None, max_length=2000)
 
     model_config = {"extra": "forbid"}
@@ -116,9 +123,9 @@ class ADRReviseRequest(BaseModel):
 class ADRRecordRequest(BaseModel):
     """Body of ``POST /adr/{id}/record``: when a decision taken outside Turbo EA was made."""
 
-    decided_on: date
+    decided_on: DateInput
     # Defaults to ``decided_on``.
-    effective_from: date | None = None
+    effective_from: DateInput | None = None
 
     model_config = {"extra": "forbid"}
 
@@ -154,13 +161,13 @@ class ReviewOutcomeOut(BaseModel):
 
 
 class ADRCardLink(BaseModel):
-    card_id: str
+    card_id: UUIDString
 
 
 class ADRDiagramLink(BaseModel):
     """Body of ``POST /adr/{id}/diagrams``."""
 
-    diagram_id: str
+    diagram_id: UUIDString
 
     model_config = {"extra": "forbid"}
 
@@ -223,7 +230,7 @@ class ADRImportItem(BaseModel):
     warn that an imported decision always lands as a draft.
     """
 
-    row_index: int
+    row_index: ImportInteger
     title: str = Field("", max_length=5000)
     reference_number: str | None = Field(None, max_length=50)
     context: str | None = None
@@ -235,7 +242,7 @@ class ADRImportItem(BaseModel):
     status: str | None = Field(None, max_length=50)
     # The export's revision column: several rows of one reference import the
     # highest. A cell that is not a number counts as absent, never a 422.
-    revision_number: int | Annotated[str, StringConstraints(max_length=50)] | None = None
+    revision_number: ImportInteger | Annotated[str, StringConstraints(max_length=50)] | None = None
 
 
 class ADRImportRequest(BaseModel):
@@ -244,7 +251,7 @@ class ADRImportRequest(BaseModel):
 
 
 class ADRImportResult(BaseModel):
-    row_index: int
+    row_index: OutputImportInteger
     status: Literal["created", "skipped", "failed"]
     id: str | None = None
     reference_number: str | None = None
@@ -254,7 +261,7 @@ class ADRImportResult(BaseModel):
 
 class ADRImportResponse(BaseModel):
     results: list[ADRImportResult]
-    created: int
-    skipped: int
-    failed: int
+    created: Annotated[int, output_range(0, 1_000)]
+    skipped: Annotated[int, output_range(0, 1_000)]
+    failed: Annotated[int, output_range(0, 1_000)]
     dry_run: bool = False

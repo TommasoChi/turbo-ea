@@ -232,7 +232,7 @@
       "dtd_forbidden": "文件包含 DOCTYPE 或实体声明，这是不允许的。",
       "xml_invalid": "文件不是格式良好的 XML。",
       "wrong_root": "文件不是 ArchiMate Exchange 模型。",
-      "too_large": "文件超过 5 MB。",
+      "too_large": "文件超过 10 MiB。",
       "no_view": "模型中没有可编辑的视图。",
       "unknown_element_type": "“{{ref}}”中的元素类型未知。",
       "unknown_relationship_type": "“{{ref}}”中的关系类型未知。",
@@ -247,7 +247,7 @@
     "issueCount_one": "发现 {{count}} 个问题",
     "issueCount_other": "发现 {{count}} 个问题",
     "codes": {
-      "too_large": "模型超过 5 MB。",
+      "too_large": "模型超过 10 MiB。",
       "xml_invalid": "模型不是格式良好的 XML。",
       "dtd_forbidden": "不允许使用 DOCTYPE 和实体声明。",
       "wrong_root": "根元素不是 ArchiMate 模型。",

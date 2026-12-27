@@ -6,6 +6,8 @@
 
 ## 适用对象？
 
+**快照大小。** 可上传最大 **40 MiB** 的 Full Snapshot 工作簿（`.xlsx`）。内置 Nginx 允许整个迁移请求最大为 **41 MiB**，包括表单字段和 multipart 标头。若较小的工作簿也返回 HTTP 413，请检查外部代理或 Ingress 的请求限制。工作区迁移使用单独的上传路由。
+
 从 LeanIX（SAP LeanIX）迁移到 Turbo EA 的客户。导入器接受 LeanIX **Full Snapshot** xlsx 工作簿 — 即多表导出，每个 fact sheet 类型一张工作表、每种关系类型一张工作表，外加 `TagGroups`、`Tags`、`Documents`、`Comments`、`Types` 和一张 `ReadMe` 参考表。其它格式的上传将在上传步骤即被拒绝，并附明确的错误提示。
 
 ## 如何获取导出

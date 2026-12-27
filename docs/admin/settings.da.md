@@ -111,7 +111,7 @@ Turbo EA sender invitations-e-mails, undersøgelsesnotifikationer, nulstillinger
 | Felt | Beskrivelse |
 |------|-------------|
 | **Afsenderadresse** | Afsenderadressen for udgående meddelelser |
-| **App-basis-URL** | Den offentlige URL for din instans (bruges i links i e-mails) |
+| **App-basis-URL** | Den URL, som brugerne åbner appen med. Angiv den, før du sender invitationer eller mails om oprettelse eller nulstilling af adgangskoder. Hvis feltet er tomt, sender appen ikke disse beskeder. |
 
 ### SMTP (brugernavn og adgangskode)
 

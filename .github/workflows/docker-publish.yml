@@ -269,16 +269,8 @@ jobs:
           done <<< "$TAGS"
           docker buildx imagetools create "${tag_args[@]}" "${IMAGE}@${DIGEST}"
 
-      # Docker Scout — second-opinion scanner using Docker's own vuln DB.
-      # Observe-only (`exit-code: false`) until we see how its findings overlap
-      # with Trivy's; SARIF is uploaded to the Security tab under a separate
-      # category so duplicate findings are clearly de-duped. Scout cannot run
-      # anonymously — the action authenticates against Docker Hub to verify
-      # the account is entitled to use Scout. The step is gated on the
-      # `DOCKERHUB_PAT` secret being present so the workflow stays green if
-      # credentials are ever removed; re-add the secret and Scout lights up
-      # again on the next run.
-      #
+      # Run Scout only on the Monday rebuild, against the digest just tagged.
+      # Pushes, manual builds and daily Trivy rebuilds skip this observer.
       # `continue-on-error`: an observer must not fail a publish. `exit-code:
       # false` only covers findings; the action still fails the step when it
       # cannot run at all (2026-12-18: HTTP 403 downloading its own binary,
@@ -288,9 +280,10 @@ jobs:
       # this job allowed to carry it: the Trivy gate must fail the job.
       - name: Docker Scout CVE scan
         id: scout
-        if: always() && env.DOCKERHUB_PAT != ''
+        if: github.event_name == 'schedule' && env.DOCKERHUB_USER != '' && env.DOCKERHUB_PAT != ''
         continue-on-error: true
         env:
+          DOCKERHUB_USER: ${{ secrets.DOCKERHUB_USER }}
           DOCKERHUB_PAT: ${{ secrets.DOCKERHUB_PAT }}
         uses: docker/scout-action@b265cd48f8a1451d2680815b3e8dc4ed65ee16e7 # v1.30.0
         with:
@@ -311,7 +304,7 @@ jobs:
           echo "::warning title=Docker Scout did not complete::${IMAGE}: the Scout step failed, so this run uploaded no Scout result for this image. Trivy's result and the gate are not affected."
 
       - name: Upload Docker Scout SARIF to Security tab
-        if: always() && hashFiles(format('scout-{0}.sarif', matrix.image)) != ''
+        if: steps.scout.outcome == 'success' && hashFiles(format('scout-{0}.sarif', matrix.image)) != ''
         uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           sarif_file: scout-${{ matrix.image }}.sarif

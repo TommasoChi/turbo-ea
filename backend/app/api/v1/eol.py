@@ -10,9 +10,10 @@ import logging
 import re
 import uuid
 from difflib import SequenceMatcher
+from typing import Annotated
 
 import httpx
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Path, Query
 from pydantic import BaseModel, Field
 from sqlalchemy import any_, bindparam, select
 from sqlalchemy.dialects.postgresql import ARRAY, UUID
@@ -34,6 +35,7 @@ from app.schemas.eol_custom import (
     EolCustomSwitchResult,
     EolUpstreamMatch,
 )
+from app.schemas.uuid_path import UUIDPath
 from app.services import eol_custom_service as custom
 from app.services.card_flags import eol_type_keys
 from app.services.card_read_scope import CardReadScope
@@ -47,6 +49,7 @@ logger = logging.getLogger("turboea.eol")
 router = APIRouter(prefix="/eol", tags=["End of Life"])
 
 EOL_BASE = "https://endoflife.date/api"
+_MAX_PRODUCT_CHARS = 200
 
 #: The "now on endoflife.date?" hint needs more than ``_fuzzy_score``'s 0.85,
 #: which any upstream slug contained in a title scores — "go" inside "Pingo
@@ -326,7 +329,7 @@ async def fuzzy_search_products(
 
 @router.get("/products/{product}", response_model=list[EolCycle])
 async def get_product_cycles(
-    product: str,
+    product: Annotated[str, Path(json_schema_extra={"maxLength": _MAX_PRODUCT_CHARS})],
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
@@ -336,6 +339,8 @@ async def get_product_cycles(
     the upstream proxy below.
     """
     await PermissionService.require_permission(db, user, "eol.view")
+    if len(product) > _MAX_PRODUCT_CHARS:
+        raise HTTPException(status_code=400, detail="Invalid product name")
     if custom.is_custom_product(product):
         return await custom.product_cycles(db, custom.key_of(product))
     # M6: SSRF prevention — only allow alphanumeric, hyphens, and dots
@@ -745,7 +750,7 @@ async def create_custom_cycle(
 @router.patch("/custom-products/{key}/cycles/{cycle_id}", response_model=EolCustomCycleOut)
 async def update_custom_cycle(
     key: str,
-    cycle_id: str,
+    cycle_id: UUIDPath,
     body: EolCustomCycleUpdate,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
@@ -760,7 +765,7 @@ async def update_custom_cycle(
 @router.delete("/custom-products/{key}/cycles/{cycle_id}")
 async def delete_custom_cycle(
     key: str,
-    cycle_id: str,
+    cycle_id: UUIDPath,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):

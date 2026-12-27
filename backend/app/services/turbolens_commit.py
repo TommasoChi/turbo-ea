@@ -12,6 +12,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm.attributes import flag_modified
 
+from app.models.architecture_decision import ArchitectureDecision
 from app.models.card import Card
 from app.models.card_type import CardType
 from app.models.relation import Relation
@@ -437,11 +438,14 @@ async def execute_commit(db: AsyncSession, run_id: str, data: dict[str, Any]) ->
         if isinstance(cap, dict) and cap.get("isNew") and cap.get("rationale"):
             consequences_parts.append(f"New capability: {cap['rationale']}")
 
+    prefixed_title = f"Architecture Decision: {initiative_name}"
+    title_limit = ArchitectureDecision.title.type.length
+
     # The shared writer behind POST /adr — one reference-number sequence,
     # and the initiative plus every created card linked in the same flush.
     adr = await adr_service.create_decision(
         db,
-        title=f"Architecture Decision: {initiative_name}",
+        title=prefixed_title if len(prefixed_title) <= title_limit else initiative_name,
         context="\n\n".join(context_parts) or None,
         decision="\n".join(decision_parts) or None,
         consequences="\n".join(consequences_parts) or None,

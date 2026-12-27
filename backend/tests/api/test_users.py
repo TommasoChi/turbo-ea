@@ -623,6 +623,40 @@ class TestCreateUserDefaultRole:
 
 
 class TestUpdateUser:
+    @pytest.mark.parametrize(
+        ("provider", "patch", "revoked"),
+        [
+            ("local", {"email": "new@test.com"}, True),
+            ("local", {"auth_provider": "sso"}, True),
+            ("sso", {"auth_provider": "local"}, True),
+            ("local", {"email": "member@test.com", "auth_provider": "local"}, False),
+            ("local", {"display_name": "Updated"}, False),
+            ("local", {"password": "NewSecret123"}, True),
+        ],
+    )
+    async def test_password_links_follow_identity_changes(
+        self, client, db, users_env, provider, patch, revoked
+    ):
+        from tests.conftest import write_behind_session
+
+        user = users_env["member"]
+        user.auth_provider = provider
+        await db.flush()
+        # Another request issued links after this session loaded the account.
+        links = {
+            "password_setup_token": "setup-digest",
+            "password_reset_token": "reset-digest",
+            "password_reset_expires_at": datetime.now(UTC) + timedelta(hours=1),
+        }
+        await write_behind_session(db, user, **links)
+        resp = await client.patch(
+            f"/api/v1/users/{user.id}", json=patch, headers=auth_headers(users_env["admin"])
+        )
+        assert resp.status_code == 200
+        await db.refresh(user)
+        for field, value in links.items():
+            assert getattr(user, field) == (None if revoked else value)
+
     async def test_admin_can_update_user(self, client, db, users_env):
         admin = users_env["admin"]
         member = users_env["member"]
@@ -955,6 +989,32 @@ class TestUpdateUser:
         assert resp.status_code == 200
         assert any(inv["email"] == "import-with-invite@test.com" for inv in resp.json())
 
+    @pytest.mark.parametrize("fields", [{}, {"password": "StrongPass1"}])
+    async def test_missing_base_url_keeps_account_without_sending_invite(
+        self, client, users_env, monkeypatch, fields
+    ):
+        from unittest.mock import AsyncMock
+
+        monkeypatch.setattr("app.config.settings._app_base_url", "")
+        send = AsyncMock(return_value=True)
+        monkeypatch.setattr("app.services.email_service.send_notification_email", send)
+        resp = await client.post(
+            "/api/v1/users",
+            json={
+                "email": "no-url@test.com",
+                "display_name": "No URL",
+                "role": "member",
+                "send_email": True,
+                **fields,
+            },
+            headers=auth_headers(users_env["admin"]),
+        )
+        assert resp.status_code == 201
+        assert resp.json()["email"] == "no-url@test.com"
+        assert resp.json()["email_sent"] is False
+        assert "base URL" in resp.json()["email_error"]
+        send.assert_not_awaited()
+
     async def test_invite_email_failure_does_not_leak_exception_details(
         self, client, db, users_env, monkeypatch
     ):
@@ -967,6 +1027,7 @@ class TestUpdateUser:
         async def _boom(**kwargs):
             raise RuntimeError("smtp-secret-host boom")
 
+        monkeypatch.setattr(email_service.settings, "_app_base_url", "https://ea.test")
         monkeypatch.setattr(email_service, "send_notification_email", _boom)
 
         admin = users_env["admin"]
@@ -1120,16 +1181,27 @@ class TestUpdateUser:
         assert u.password_hash is not None
 
     async def test_create_user_local_no_password_with_invite_issues_setup_token(
-        self, client, db, users_env
+        self, client, db, users_env, monkeypatch
     ):
         """Local account, no password, send_email=True → the user is created
         with a single-use password_setup_token; the invite email carries the
-        /auth/set-password?token=… link so the user picks their own password.
+        /auth/set-password#token=… link so the user picks their own password.
         Passwords are never transported through the import sheet (#584)."""
+        from hashlib import sha256
+        from unittest.mock import AsyncMock
+
         from sqlalchemy import select
 
+        from app.models.sso_invitation import SsoInvitation
         from app.models.user import User
 
+        async def send_invite(**kwargs):
+            assert not db.in_transaction()
+            return True
+
+        send = AsyncMock(side_effect=send_invite)
+        monkeypatch.setattr("app.config.settings._app_base_url", "https://ea.test/")
+        monkeypatch.setattr("app.services.email_service.send_notification_email", send)
         admin = users_env["admin"]
         resp = await client.post(
             "/api/v1/users",
@@ -1143,13 +1215,40 @@ class TestUpdateUser:
             headers=auth_headers(admin),
         )
         assert resp.status_code == 201, resp.text
+        assert resp.json()["email_sent"] is True
 
         user_q = await db.execute(select(User).where(User.email == "local-pending@test.com"))
         u = user_q.scalar_one()
         assert u.auth_provider == "local"
         assert u.password_hash is None
         assert u.password_setup_token is not None
-        assert len(u.password_setup_token) >= 32  # urlsafe(48) → 64 chars
+        assert resp.json()["created_at"] == u.created_at.isoformat()
+        assert resp.json()["pending_setup"] is True
+        assert send.await_args.kwargs["base_url"] == "https://ea.test"
+        first = send.await_args.kwargs["link"].split("#token=")[1]
+        assert u.password_setup_token == sha256(first.encode()).hexdigest()
+        assert first not in resp.text and u.password_setup_token not in resp.text
+        invitation = await db.scalar(select(SsoInvitation).where(SsoInvitation.email == u.email))
+        resend = f"/api/v1/users/invitations/{invitation.id}/resend"
+        monkeypatch.setattr("app.config.settings._app_base_url", " ")
+        blocked = await client.post(resend, headers=auth_headers(admin))
+        assert blocked.status_code == 400
+        assert "base URL" in blocked.json()["detail"]
+        send.assert_awaited_once()
+        await db.refresh(u)
+        assert u.password_setup_token == sha256(first.encode()).hexdigest()
+
+        monkeypatch.setattr("app.config.settings._app_base_url", "https://new.test/")
+        resent = await client.post(resend, headers=auth_headers(admin))
+        assert send.await_args.kwargs["base_url"] == "https://new.test"
+        assert resent.status_code == 200
+        await db.refresh(u)
+        second = send.await_args.kwargs["link"].split("#token=")[1]
+        assert first != second
+        assert u.password_setup_token == sha256(second.encode()).hexdigest()
+        validate = "/api/v1/auth/validate-setup-token"
+        assert (await client.post(validate, json={"token": first})).status_code == 404
+        assert (await client.post(validate, json={"token": second})).status_code == 200
 
     async def test_create_user_local_no_password_without_invite_allowed(
         self, client, db, users_env

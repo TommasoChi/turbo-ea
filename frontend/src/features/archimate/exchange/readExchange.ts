@@ -34,7 +34,7 @@ export const EXCHANGE_ERROR_CODES = [
 export type ExchangeErrorCode = (typeof EXCHANGE_ERROR_CODES)[number];
 
 /** Same ceiling as the server. */
-export const MAX_EXCHANGE_BYTES = 5 * 1024 * 1024;
+export const MAX_EXCHANGE_BYTES = 10 * 1024 * 1024;
 /** Attacker-controlled values are echoed truncated, like the server does. */
 const MAX_ECHO = 80;
 
@@ -312,8 +312,7 @@ function checkReservedOwner(property: Element, ref: string, root: Element): void
     (ref === VIEW_APPEARANCE_DEFINITION && owner !== root)) throw new ExchangeParseError("xml_invalid", "Misplaced reserved property");
 }
 
-function read(xml: string): ArchimateModel {
-  const root = parseRoot(xml);
+function read(root: Element): ArchimateModel {
   checkUnique(root);
   checkReservedXmlProperties(root);
   const id = identifierOf(root, "Model");
@@ -350,12 +349,15 @@ function guarded<T>(fn: () => T): T {
 
 /** Throws ExchangeParseError, and nothing else. */
 export function readExchange(xml: string): ArchimateModel {
-  return guarded(() => read(xml));
+  return guarded(() => read(parseRoot(xml)));
 }
 
-/** Content the reader drops on purpose, for the editor to warn about: `["organizations"]` when present. */
-export function exchangeWarnings(xml: string): string[] {
-  return guarded(() => (kids(parseRoot(xml), "organizations").length ? ["organizations"] : []));
+/** Inspect folders before discarding the parsed document. */
+export function readExchangeWithWarnings(xml: string): { model: ArchimateModel; warnings: string[] } {
+  return guarded(() => {
+    const root = parseRoot(xml);
+    return { model: read(root), warnings: kids(root, "organizations").length ? ["organizations"] : [] };
+  });
 }
 
 /** The view the editor works on (the first one); a model read from a file may have none. */

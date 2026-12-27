@@ -12,14 +12,15 @@ import logging
 import uuid
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
-from typing import Any
+from typing import Annotated, Any
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
 from sqlalchemy import Float as SAFloat
 from sqlalchemy import cast, func, not_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import get_current_user
+from app.api.deps import get_current_user, path_uuid_or_404, query_uuid_csv
+from app.api.v1.query_limits import MAX_SEARCH_CHARS
 from app.database import get_db
 from app.models.card import Card
 from app.models.compliance_regulation import ComplianceRegulation
@@ -59,6 +60,7 @@ from app.schemas.turbolens import (
     VendorAnalysisOut,
     VendorHierarchyOut,
 )
+from app.schemas.uuid_path import UUIDCSV, UUIDPath, parse_path_uuid
 from app.services.card_read_scope import CardReadScope, require_card_readable
 from app.services.card_search import card_search_filter, card_search_rank
 from app.services.permission_service import PermissionService
@@ -465,7 +467,7 @@ async def get_duplicates(
 
 @router.patch("/duplicates/{cluster_id}/status")
 async def update_duplicate_status(
-    cluster_id: str,
+    cluster_id: UUIDPath,
     body: TurboLensDuplicateStatusUpdate,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
@@ -473,7 +475,7 @@ async def update_duplicate_status(
     """Update cluster status (confirm/dismiss/investigate)."""
     await PermissionService.require_permission(db, user, "turbolens.manage")
 
-    cluster = await db.get(TurboLensDuplicateCluster, uuid.UUID(cluster_id))
+    cluster = await db.get(TurboLensDuplicateCluster, path_uuid_or_404(cluster_id))
     if not cluster:
         raise HTTPException(404, "Cluster not found")
 
@@ -558,7 +560,7 @@ def _ordered_by_relevance(q, search: str | None):
 async def architect_objectives(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
-    search: str | None = None,
+    search: Annotated[str | None, Query(max_length=MAX_SEARCH_CHARS)] = None,
 ):
     """Search Objective cards for architect objective selection."""
     await PermissionService.require_permission(db, user, "turbolens.manage")
@@ -588,7 +590,7 @@ async def architect_objectives(
 async def architect_capabilities(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
-    search: str | None = None,
+    search: Annotated[str | None, Query(max_length=MAX_SEARCH_CHARS)] = None,
 ):
     """Search BusinessCapability cards for architect capability selection."""
     await PermissionService.require_permission(db, user, "turbolens.manage")
@@ -617,7 +619,7 @@ async def architect_capabilities(
 async def architect_objective_dependencies(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
-    objective_ids: str = "",
+    objective_ids: UUIDCSV = "",
 ):
     """Fetch dependency subgraph for selected Objectives (BFS depth 3)."""
     from app.models.relation import Relation
@@ -626,7 +628,7 @@ async def architect_objective_dependencies(
 
     await PermissionService.require_permission(db, user, "turbolens.manage")
 
-    ids = [oid.strip() for oid in objective_ids.split(",") if oid.strip()]
+    ids = [str(oid) for oid in query_uuid_csv(objective_ids, "objective_ids")]
     if not ids:
         return {"nodes": [], "edges": []}
 
@@ -1148,8 +1150,8 @@ async def security_overview(
 
 @compliance_router.get("/compliance")
 async def list_compliance(
-    regulation: str | None = None,
-    status: str | None = None,
+    regulation: Annotated[str | None, Query(max_length=32)] = None,
+    status: Annotated[str | None, Query(max_length=24)] = None,
     include_auto_resolved: bool = False,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
@@ -1465,7 +1467,7 @@ async def bulk_update_compliance_findings(
 
 @compliance_router.patch("/compliance-findings/{finding_id}")
 async def update_compliance_finding_decision(
-    finding_id: str,
+    finding_id: UUIDPath,
     body: ComplianceFindingDecisionUpdate,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
@@ -1493,7 +1495,7 @@ async def update_compliance_finding_decision(
     if decision == "accepted" and not note:
         raise HTTPException(400, "review_note is required when accepting a finding")
 
-    row = await db.get(TurboLensComplianceFinding, uuid.UUID(finding_id))
+    row = await db.get(TurboLensComplianceFinding, path_uuid_or_404(finding_id))
     if not row:
         raise HTTPException(404, "Finding not found")
 
@@ -1548,7 +1550,7 @@ async def update_compliance_finding_decision(
 
 @compliance_router.patch("/compliance-findings/{finding_id}/details")
 async def update_compliance_finding_details(
-    finding_id: str,
+    finding_id: UUIDPath,
     body: ComplianceFindingDetailUpdate,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
@@ -1565,7 +1567,7 @@ async def update_compliance_finding_details(
     """
     await PermissionService.require_permission(db, user, "compliance.manage")
 
-    row = await db.get(TurboLensComplianceFinding, uuid.UUID(finding_id))
+    row = await db.get(TurboLensComplianceFinding, path_uuid_or_404(finding_id))
     if not row:
         raise HTTPException(404, "Finding not found")
 
@@ -1711,7 +1713,7 @@ async def bulk_delete_compliance_findings(
 
 @compliance_router.delete("/compliance-findings/{finding_id}", status_code=204)
 async def delete_compliance_finding(
-    finding_id: str,
+    finding_id: UUIDPath,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
@@ -1725,7 +1727,7 @@ async def delete_compliance_finding(
     card+regulation+article+requirement.
     """
     await PermissionService.require_permission(db, user, "compliance.manage")
-    row = await db.get(TurboLensComplianceFinding, uuid.UUID(finding_id))
+    row = await db.get(TurboLensComplianceFinding, path_uuid_or_404(finding_id))
     if not row:
         raise HTTPException(404, "Finding not found")
     await db.delete(row)
@@ -1734,7 +1736,7 @@ async def delete_compliance_finding(
 
 @compliance_router.post("/compliance-findings/{finding_id}/ai-verdict")
 async def submit_ai_verdict(
-    finding_id: str,
+    finding_id: UUIDPath,
     body: ComplianceFindingAiVerdict,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
@@ -1752,7 +1754,7 @@ async def submit_ai_verdict(
     if verdict not in ("confirmed", "rejected"):
         raise HTTPException(400, "verdict must be 'confirmed' or 'rejected'")
 
-    row = await db.get(TurboLensComplianceFinding, uuid.UUID(finding_id))
+    row = await db.get(TurboLensComplianceFinding, path_uuid_or_404(finding_id))
     if not row:
         raise HTTPException(404, "Finding not found")
     if row.card_id is None:
@@ -1834,7 +1836,7 @@ async def submit_ai_verdict(
 
 @cards_router.get("/{card_id}/compliance-findings")
 async def list_card_compliance_findings(
-    card_id: str,
+    card_id: UUIDPath,
     include_auto_resolved: bool = False,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
@@ -1846,7 +1848,7 @@ async def list_card_compliance_findings(
     """
     await PermissionService.require_permission(db, user, "compliance.view")
     try:
-        card_uuid = uuid.UUID(card_id)
+        card_uuid = parse_path_uuid(card_id)
     except ValueError as exc:
         raise HTTPException(400, "Invalid card id") from exc
     await require_card_readable(db, user, card_uuid, mode="module")
@@ -1922,14 +1924,14 @@ async def get_analysis_runs(
 
 @router.get("/analysis-runs/{run_id}")
 async def get_analysis_run(
-    run_id: str,
+    run_id: UUIDPath,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
     """Get a specific analysis run with results."""
     await PermissionService.require_permission(db, user, "turbolens.view")
 
-    run = await db.get(TurboLensAnalysisRun, uuid.UUID(run_id))
+    run = await db.get(TurboLensAnalysisRun, path_uuid_or_404(run_id))
     if not run:
         raise HTTPException(404, "Analysis run not found")
 
@@ -2014,14 +2016,14 @@ async def list_assessments(
 
 @router.get("/assessments/{assessment_id}")
 async def get_assessment(
-    assessment_id: str,
+    assessment_id: UUIDPath,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
     """Get a full assessment with session data."""
     await PermissionService.require_permission(db, user, "turbolens.view")
 
-    assessment = await db.get(TurboLensAssessment, uuid.UUID(assessment_id))
+    assessment = await db.get(TurboLensAssessment, path_uuid_or_404(assessment_id))
     if not assessment:
         raise HTTPException(404, "Assessment not found")
     return await _assessment_to_dict(db, assessment, full=True)
@@ -2029,7 +2031,7 @@ async def get_assessment(
 
 @router.patch("/assessments/{assessment_id}")
 async def update_assessment(
-    assessment_id: str,
+    assessment_id: UUIDPath,
     body: TurboLensAssessmentUpdate,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
@@ -2037,7 +2039,7 @@ async def update_assessment(
     """Update a saved (non-committed) assessment."""
     await PermissionService.require_permission(db, user, "turbolens.manage")
 
-    assessment = await db.get(TurboLensAssessment, uuid.UUID(assessment_id))
+    assessment = await db.get(TurboLensAssessment, path_uuid_or_404(assessment_id))
     if not assessment:
         raise HTTPException(404, "Assessment not found")
     if assessment.status == "committed":

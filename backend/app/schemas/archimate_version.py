@@ -1,9 +1,19 @@
 """Capture language input without revealing version errors before authorization."""
 
-from typing import Literal, Self
+from typing import Annotated, Literal, Self
 
 from fastapi import HTTPException, Query, Request
-from pydantic import BaseModel, ModelWrapValidatorHandler, PrivateAttr, model_validator
+from pydantic import (
+    BaseModel,
+    ModelWrapValidatorHandler,
+    PrivateAttr,
+    WithJsonSchema,
+    model_validator,
+)
+
+# Document only the supported profile. Keep parsing as str so authorization
+# still runs before require_version distinguishes invalid and unavailable.
+ProfileVersion = Annotated[str, WithJsonSchema({"type": "string", "enum": ["3.2"]})]
 
 
 def require_version(value: object, *, supplied: bool) -> Literal["3.2"]:
@@ -18,7 +28,7 @@ def require_version(value: object, *, supplied: bool) -> Literal["3.2"]:
 
 def collect_version_query(
     request: Request,
-    archimate_version: str | None = Query(
+    archimate_version: ProfileVersion | None = Query(
         None,
         description="ArchiMate language profile. Omission uses 3.2; 4.0 is unavailable. "
         "Supply one string query value only. Body carriers are invalid on catalogue routes.",

@@ -198,20 +198,17 @@ async def db(test_engine):
 async def app(db):
     """Minimal FastAPI test app with ``get_db`` overridden to use the test session."""
     from fastapi import FastAPI
-    from fastapi.exceptions import RequestValidationError
-    from slowapi import _rate_limit_exceeded_handler
-    from slowapi.errors import RateLimitExceeded
 
     from app.api.v1.router import api_router
     from app.config import settings
     from app.core.rate_limit import limiter
     from app.database import get_db
-    from app.main import validation_error_handler
+    from app.main import app as production_app
 
     test_app = FastAPI()
     test_app.state.limiter = limiter
-    test_app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
-    test_app.add_exception_handler(RequestValidationError, validation_error_handler)
+    for key, handler in production_app.exception_handlers.items():
+        test_app.add_exception_handler(key, handler)
 
     # Mirror the production origin-tracking middleware so tests can verify
     # the audit log tags `X-Turbo-EA-Origin: mcp` writes correctly.
@@ -453,7 +450,9 @@ async def stored_role(db, model, email: str) -> str:
             select(model).where(model.email == email).execution_options(populate_existing=True)
         )
     ).scalar_one()
-    return row.role
+    role = row.role
+    assert isinstance(role, str)
+    return role
 
 
 async def create_user(

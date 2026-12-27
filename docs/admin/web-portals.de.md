@@ -126,7 +126,7 @@ Jedes Portal hat einen **Zugriffsmodus**, der steuert, wer es öffnen darf:
 | Modus | Verhalten |
 |-------|-----------|
 | **Jeder mit dem Link** | Das Portal ist nach der Veröffentlichung öffentlich lesbar — jeder, der die URL kennt, kann es ansehen. Dies ist der Standard und das bisherige Verhalten. |
-| **Mit SSO anmelden** | Besucher müssen sich mit dem Identitätsanbieter Ihrer Organisation anmelden, bevor Portaldaten angezeigt werden. |
+| **Mit SSO anmelden** | Besucher müssen sich beim Identitätsanbieter Ihrer Organisation anmelden, bevor sie den Portalnamen oder die Inhalte sehen. |
 
 Der **SSO-Modus** nutzt das bereits unter **Admin > Einstellungen > Authentifizierung** konfigurierte Single Sign-On und schützt Portale, **ohne** zusätzliche Benutzer zu verwalten:
 

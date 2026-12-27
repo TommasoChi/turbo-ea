@@ -1509,7 +1509,7 @@ describe("import", () => {
     Object.defineProperty(file, "size", { value: MAX_EXCHANGE_BYTES + 1 });
     const read = vi.spyOn(file, "text");
     await user.upload(screen.getByTestId("archimate-import-input"), file);
-    expect(await screen.findByText("The file could not be imported: The file is larger than 5 MB.")).toBeInTheDocument();
+    expect(await screen.findByText("The file could not be imported: The file is larger than 10 MiB.")).toBeInTheDocument();
     expect(read).not.toHaveBeenCalled();
     expect(screen.queryByRole("dialog", { name: "Replace the diagram?" })).toBeNull();
   });
@@ -1517,8 +1517,11 @@ describe("import", () => {
   it("warns about organizations of the imported file", async () => {
     const { user } = await mount();
     const xml = writeExchange(other).replace("</model>", "<organizations><label xml:lang=\"en\">F</label></organizations></model>");
+    const parse = vi.spyOn(DOMParser.prototype, "parseFromString");
     await upload(user, xml);
     await user.click(await screen.findByRole("button", { name: "Replace" }));
+    expect(parse.mock.calls.filter(([input]) => input === xml)).toHaveLength(1);
+    parse.mockRestore();
     expect(screen.getByText("The file contains folders (organizations); they are not kept.")).toBeInTheDocument();
   });
 });

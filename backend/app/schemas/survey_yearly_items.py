@@ -12,7 +12,7 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field
 
-from app.schemas.cost_items import KEY_PATTERN, CostItemWrite
+from app.schemas.cost_items import KEY_PATTERN, CostItemWrite, CostRenewalDateInput
 from app.schemas.licenses import LicenseCellWrite
 from app.services.fiscal_year import MAX_FISCAL_YEAR, MIN_FISCAL_YEAR
 
@@ -22,12 +22,10 @@ FiscalYear = Annotated[int, Field(ge=MIN_FISCAL_YEAR, le=MAX_FISCAL_YEAR)]
 ItemKey = Annotated[str, Field(pattern=KEY_PATTERN)]
 
 _amount = CostItemWrite.model_fields["amount"]
-_renewal = CostItemWrite.model_fields["renewal_date"]
 _licensed = LicenseCellWrite.model_fields["licensed"]
 _actual = LicenseCellWrite.model_fields["actual"]
 
 CostAmount = Annotated[_amount.annotation, *_amount.metadata]  # type: ignore[name-defined]
-RenewalDate = Annotated[_renewal.annotation, *_renewal.metadata]  # type: ignore[name-defined]
 LicensedCount = Annotated[_licensed.annotation, *_licensed.metadata]  # type: ignore[name-defined]
 ActualCount = Annotated[_actual.annotation, *_actual.metadata]  # type: ignore[name-defined]
 
@@ -37,7 +35,7 @@ class CostSetOp(BaseModel):
     year: FiscalYear
     key: ItemKey
     amount: CostAmount
-    renewal_date: RenewalDate = None
+    renewal_date: CostRenewalDateInput | None = None
 
 
 class CostRemoveOp(BaseModel):

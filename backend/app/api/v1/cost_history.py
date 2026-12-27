@@ -8,12 +8,14 @@ from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import get_current_user, parse_uuid
+from app.api.deps import get_current_user, path_uuid_or_404
 from app.database import get_db
 from app.models.card import Card
 from app.models.card_cost_history import CardCostHistory
 from app.models.card_type import CardType
 from app.models.user import User
+from app.schemas.cost_history import MAX_COST_HISTORY_KEY_LENGTH
+from app.schemas.uuid_path import UUIDPath
 from app.services.card_costs import COST_EVENT, COST_ITEM_TYPES
 from app.services.card_read_scope import require_card_readable
 from app.services.cost_field_filter import cost_field_keys_from_card_schema
@@ -28,7 +30,7 @@ from app.services.permission_service import PermissionService
 
 router = APIRouter(tags=["cost-history"])
 
-_SAFE_KEY_RE = re.compile(r"^[a-zA-Z_][a-zA-Z0-9_]{0,63}$")
+_SAFE_KEY_RE = re.compile(r"^[a-zA-Z_][a-zA-Z0-9_]*$")
 
 
 async def _publish_history_change(
@@ -60,9 +62,20 @@ async def _publish_history_change(
 
 
 class CostHistoryRow(BaseModel):
-    fiscal_year: int = Field(ge=MIN_FISCAL_YEAR, le=MAX_FISCAL_YEAR)
+    fiscal_year: int = Field(
+        ge=MIN_FISCAL_YEAR, le=MAX_FISCAL_YEAR, json_schema_extra={"format": "int32"}
+    )
     field_key: str
     value: float = Field(ge=0, allow_inf_nan=False)
+
+
+class CostHistoryInput(CostHistoryRow):
+    field_key: str = Field(
+        json_schema_extra={
+            "maxLength": MAX_COST_HISTORY_KEY_LENGTH,
+            "pattern": _SAFE_KEY_RE.pattern,
+        }
+    )
 
 
 class CostHistoryList(BaseModel):
@@ -74,7 +87,7 @@ async def _load_card_for_costs(
 ) -> Card:
     """Reading takes the right to see the card's costs, writing the right to edit them
     (`costs.edit` or a `card.edit_costs` stakeholder), never `card.edit` or `inventory.edit`."""
-    card_uuid = parse_uuid(card_id)
+    card_uuid = path_uuid_or_404(card_id)
     await require_card_readable(db, user, card_uuid, mode="module")
     card = (await db.execute(select(Card).where(Card.id == card_uuid))).scalar_one_or_none()
     if not card:
@@ -103,7 +116,7 @@ def _reject_cost_item_type(card: Card) -> None:
 
 @router.get("/cards/{card_id}/cost-history", response_model=CostHistoryList)
 async def list_cost_history(
-    card_id: str,
+    card_id: UUIDPath,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
@@ -123,8 +136,8 @@ async def list_cost_history(
 
 @router.put("/cards/{card_id}/cost-history", response_model=CostHistoryRow)
 async def upsert_cost_history(
-    card_id: str,
-    body: CostHistoryRow,
+    card_id: UUIDPath,
+    body: CostHistoryInput,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
@@ -133,7 +146,9 @@ async def upsert_cost_history(
     oldest, newest = fiscal_year_window(await get_fiscal_year_start(db))
     if not oldest <= body.fiscal_year <= newest:
         raise HTTPException(422, f"fiscal_year must be between {oldest} and {newest}")
-    if not _SAFE_KEY_RE.match(body.field_key):
+    if len(body.field_key) > MAX_COST_HISTORY_KEY_LENGTH or not _SAFE_KEY_RE.fullmatch(
+        body.field_key
+    ):
         raise HTTPException(400, f"Invalid field_key: {body.field_key!r}")
     cost_keys = await _cost_field_keys_for_card(db, card)
     if cost_keys and body.field_key not in cost_keys:
@@ -181,14 +196,16 @@ async def upsert_cost_history(
 
 @router.delete("/cards/{card_id}/cost-history/{fiscal_year}/{field_key}", status_code=204)
 async def delete_cost_history(
-    card_id: str,
+    card_id: UUIDPath,
     fiscal_year: int = Path(ge=MIN_FISCAL_YEAR, le=MAX_FISCAL_YEAR),
-    field_key: str = Path(),
+    field_key: str = Path(json_schema_extra={"maxLength": MAX_COST_HISTORY_KEY_LENGTH}),
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
     card = await _load_card_for_costs(db, user, card_id, write=True)
     _reject_cost_item_type(card)
+    if len(field_key) > MAX_COST_HISTORY_KEY_LENGTH:
+        raise HTTPException(400, "Invalid field_key")
     row = (
         await db.execute(
             select(CardCostHistory).where(

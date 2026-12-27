@@ -33,7 +33,6 @@ middleware in ``app.main`` mirrors into ``request_batch_id`` so
 from __future__ import annotations
 
 import uuid
-from datetime import datetime
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel
@@ -47,6 +46,7 @@ from app.models.card import Card
 from app.models.event import Event
 from app.models.mutation_batch import MutationBatch
 from app.models.user import User
+from app.schemas.date_input import DateTimeInput
 from app.schemas.mutation_batch import (
     MutationBatchCommit,
     MutationBatchEvent,
@@ -62,6 +62,7 @@ from app.services.card_read_scope import (
     require_card_readable,
     scrub_event_payloads,
 )
+from app.services.card_scope import MAX_PAGE
 from app.services.cost_event_redaction import redact_cost_events
 from app.services.document_event_scope import document_event_read_filters
 from app.services.event_bus import request_origin
@@ -188,7 +189,9 @@ def _confirm_token_error(reason: str) -> HTTPException:
 @router.post("", response_model=MutationBatchOut, status_code=201)
 async def open_batch(
     body: MutationBatchOpen,
-    row_count: int = Query(0, ge=0, description="Number of rows the wrapper intends to write"),
+    row_count: int = Query(
+        0, ge=0, le=2**31 - 1, description="Number of rows the wrapper intends to write"
+    ),
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ) -> MutationBatchOut:
@@ -265,11 +268,11 @@ async def list_batches(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
     actor_user_id: uuid.UUID | None = Query(None),
-    tool_name: str | None = Query(None),
-    origin: str | None = Query(None),
-    since: datetime | None = Query(None),
-    until: datetime | None = Query(None),
-    page: int = Query(1, ge=1),
+    tool_name: str | None = Query(None, max_length=100),
+    origin: str | None = Query(None, max_length=20),
+    since: DateTimeInput | None = Query(None),
+    until: DateTimeInput | None = Query(None),
+    page: int = Query(1, ge=1, le=MAX_PAGE),
     page_size: int = Query(50, ge=1, le=200),
 ) -> MutationBatchListPage:
     """List mutation batches with filtering + pagination.

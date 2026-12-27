@@ -19,6 +19,7 @@ from app.models.stakeholder import Stakeholder
 from app.models.stakeholder_role_definition import StakeholderRoleDefinition
 from app.models.survey import Survey
 from app.models.user import User
+from app.schemas.integer_limits import next_sort_order
 from app.schemas.stakeholder_role import (
     StakeholderRoleCreate,
     StakeholderRoleOrder,
@@ -394,7 +395,7 @@ async def create_stakeholder_role(
             StakeholderRoleDefinition.card_type_key == type_key
         )
     )
-    next_order = (max_order.scalar() or 0) + 1
+    next_order = next_sort_order(max_order.scalar())
 
     srd = StakeholderRoleDefinition(
         card_type_key=type_key,

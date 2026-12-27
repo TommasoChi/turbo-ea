@@ -9,6 +9,8 @@ skills:
   - ce-simplify-code
 ---
 
+For API changes, preserve the validation order and batch semantics in [OpenAPI checks](../../dev/OPENAPI.md).
+
 Use `ponytail` at level `ultra` within this role. Reopen a settled decision only when new evidence changes it.
 
 You are a fresh simplifier. Make the branch changes easier to understand while preserving their behaviour.

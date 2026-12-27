@@ -3,10 +3,26 @@
 # Project name, image prefix (one set of images per branch), ports, secrets and SEED_DEMO come from
 # the script's environment.
 services:
+  # Mailpit v1.35.1 includes its own /mailpit readyz health check.
+  # No host ports, shared networks or persistent mailbox.
+  mailpit:
+    image: axllent/mailpit@sha256:1f1a10999bb1ff72519f4d2693b1e08d878dd90f3beeb6abb5ecf1889f960721
+    environment:
+      MP_DISABLE_VERSION_CHECK: "true"
   db:
     image: ${E2E_IMAGE_PREFIX:?set by scripts/e2e/docker-e2e.sh}-db:local
   backend:
     image: ${E2E_IMAGE_PREFIX:?set by scripts/e2e/docker-e2e.sh}-backend:local
+    depends_on:
+      mailpit:
+        condition: service_healthy
+    environment:
+      SMTP_HOST: mailpit
+      SMTP_PORT: "1025"
+      SMTP_TLS: "false"
+      SMTP_USER: ""
+      SMTP_PASSWORD: ""
+      SMTP_FROM: noreply@example.com
   frontend:
     image: ${E2E_IMAGE_PREFIX:?set by scripts/e2e/docker-e2e.sh}-frontend:local
   mcp-server:

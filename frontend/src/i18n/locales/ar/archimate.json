@@ -232,7 +232,7 @@
       "dtd_forbidden": "يحتوي الملف على تصريح DOCTYPE أو كيان، وهذا غير مسموح.",
       "xml_invalid": "الملف ليس XML سليم التكوين.",
       "wrong_root": "الملف ليس نموذج ArchiMate Exchange.",
-      "too_large": "حجم الملف أكبر من 5 ميغابايت.",
+      "too_large": "حجم الملف أكبر من 10 MiB.",
       "no_view": "لا يحتوي النموذج على عرض للتحرير.",
       "unknown_element_type": "نوع عنصر غير معروف في «{{ref}}».",
       "unknown_relationship_type": "نوع علاقة غير معروف في «{{ref}}».",
@@ -251,7 +251,7 @@
     "issueCount_many": "تم العثور على {{count}} مشكلة",
     "issueCount_other": "تم العثور على {{count}} مشكلة",
     "codes": {
-      "too_large": "حجم النموذج أكبر من 5 ميغابايت.",
+      "too_large": "حجم النموذج أكبر من 10 MiB.",
       "xml_invalid": "النموذج ليس XML سليم التكوين.",
       "dtd_forbidden": "تصريحات DOCTYPE والكيانات غير مسموحة.",
       "wrong_root": "العنصر الجذر ليس نموذج ArchiMate.",

@@ -6,6 +6,7 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, FiniteFloat, model_validator
 
 from app.schemas.card import CardResponse
+from app.schemas.integer_limits import OutputCount, output_range
 
 
 class BoNode(BaseModel):
@@ -62,7 +63,7 @@ class BoApplicationGroup(BaseModel):
 
 class BoApplicationPage(BaseModel):
     items: list[BoApplication]
-    total: int
+    total: OutputCount
 
 
 class BoCapabilities(BaseModel):
@@ -176,7 +177,8 @@ class BoLayoutUpdate(BaseModel):
 class BoLayoutResult(BoGraph):
     inventory_conflicts: list[BoInventoryItem]
     unavailable_drafts: list[BoInventoryItem]
-    skipped_positions: int = Field(
+    # Union of positions and auto_positions, each capped at 50,000 entries.
+    skipped_positions: Annotated[int, output_range(0, 100_000)] = Field(
         default=0, description="Number of unavailable nodes skipped in the requested positions."
     )
 

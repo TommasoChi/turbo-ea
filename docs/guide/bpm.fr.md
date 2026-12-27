@@ -47,6 +47,10 @@ Les graphiques montrent la répartition par type de processus, niveau de maturit
 
 ![Éditeur de flux de processus BPM](../assets/img/fr/47_bpm_flux_processus.png)
 
+**Limites de taille.** Le XML en UTF-8 est limité à **10 MiB** pour les importations, les enregistrements et les brouillons. L’aperçu SVG facultatif a sa propre limite de **10 MiB**. Si elle est dépassée, l’éditeur omet l’aperçu pour vous permettre d’enregistrer le processus.
+
+Nginx fourni accepte **32 MiB** pour toute la requête JSON lors de l’enregistrement d’un diagramme, de la création ou de la mise à jour d’un brouillon. Les caractères d’échappement JSON ajoutent des octets. L’importation de fichiers applique la limite standard de **21 MiB** par requête. En cas d’erreur HTTP 413, conservez une copie locale du XML avant de fermer l’éditeur.
+
 Chaque fiche Processus Métier peut avoir un **diagramme de flux de processus BPMN 2.0**. L'éditeur utilise [bpmn-js](https://bpmn.io/) et offre :
 
 - **Modélisation visuelle** -- Glisser-déposer des éléments BPMN depuis la palette : tâches, événements, passerelles, couloirs, pools et sous-processus. L'entrée **…** en bas de la palette ouvre un menu **Create element** avec recherche qui donne accès à tous les types d'éléments BPMN -- événements de message, minuterie, signal, erreur et escalade, transactions, sous-processus événementiels, activités d'appel, tâches d'envoi/réception, objets et magasins de données (raccourci `N`). L'entrée **+** de la palette contextuelle d'une forme sélectionnée ouvre le menu **Append element** correspondant (raccourci `A`)

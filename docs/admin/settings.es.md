@@ -115,7 +115,7 @@ Turbo EA envía correos de invitación, notificaciones de encuestas, restablecim
 | Campo | Descripción |
 |-------|-------------|
 | **Dirección de remitente** | La dirección del remitente de los mensajes salientes |
-| **URL base de la aplicación** | La URL pública de su instancia (usada en los enlaces de los correos) |
+| **URL base de la aplicación** | La URL que utilizan los usuarios para abrir la aplicación. Indíquela antes de enviar invitaciones o correos para crear o restablecer la contraseña. Si deja el campo vacío, la aplicación no enviará estos mensajes. |
 
 ### SMTP (usuario y contraseña)
 

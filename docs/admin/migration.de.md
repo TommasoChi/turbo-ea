@@ -6,6 +6,8 @@ Der Plattform-Migrations-Importer (**Admin → Einstellungen → Migration**) im
 
 ## Für wen ist das?
 
+**Größe des Snapshots.** Laden Sie eine Full Snapshot-Arbeitsmappe (`.xlsx`) mit bis zu **40 MiB** hoch. Das mitgelieferte Nginx erlaubt **41 MiB** für die gesamte Migrationsanfrage einschließlich Formularfeldern und Multipart-Headern. Prüfen Sie bei HTTP 413 für eine kleinere Datei das Anfragelimit am externen Proxy oder Ingress. Die Workspace-Übertragung hat eine eigene Upload-Route.
+
 Für Kunden, die von LeanIX (SAP LeanIX) zu Turbo EA wechseln. Der Importer akzeptiert die LeanIX-**Full-Snapshot**-xlsx-Mappe — der mehrblättrige Export mit einem Blatt pro Fact-Sheet-Typ, einem Blatt pro Beziehungstyp, plus `TagGroups`, `Tags`, `Documents`, `Comments`, `Types` und einem `ReadMe`-Referenzblatt. Uploads in anderen Formaten werden bereits beim Hochladen mit einer klaren Fehlermeldung abgelehnt.
 
 ## So erhalten Sie den Export

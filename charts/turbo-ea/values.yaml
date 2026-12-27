@@ -120,6 +120,9 @@ backend:
   # Service is only reachable through that nginx, so leave it on; false falls
   # back to the socket peer, i.e. the nginx pod.
   trustProxyHeaders: true
+  # Keep SlowAPI limits on unless an external layer covers the same routes,
+  # including direct calls from the MCP server to the backend.
+  rateLimitEnabled: true
   #
   # Extra environment for SMTP_*, TURBO_EA_PROXY_AUTH_*, NVD_API_KEY,
   # EXTENSION_*, … — the same names as docker-compose.yml. For example

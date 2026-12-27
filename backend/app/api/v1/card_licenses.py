@@ -8,7 +8,7 @@ from fastapi.concurrency import run_in_threadpool
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import get_current_user, parse_uuid
+from app.api.deps import get_current_user, path_uuid_or_404
 from app.database import get_db
 from app.models.card import Card
 from app.models.user import User
@@ -21,6 +21,7 @@ from app.schemas.licenses import (
     YearLicensesDetailOut,
     YearLicensesOut,
 )
+from app.schemas.uuid_path import UUIDPath
 from app.services import card_licenses, license_import
 from app.services.attachment_upload import read_validated_upload
 from app.services.card_licenses import LICENSE_TYPES, LicenseError, YearLicenses
@@ -50,7 +51,7 @@ async def _load_card(db: AsyncSession, card_uuid: uuid.UUID) -> Card:
 
 async def _load_for_edit(db: AsyncSession, user: User, card_id: str) -> Card:
     """Writes: ``licenses.edit`` or a card-editing stakeholder role on this card."""
-    card_uuid = parse_uuid(card_id)
+    card_uuid = path_uuid_or_404(card_id)
     card_type = await require_card_readable(db, user, card_uuid, mode="module")
     if card_type not in LICENSE_TYPES:
         raise HTTPException(404, "Card not found")
@@ -60,7 +61,7 @@ async def _load_for_edit(db: AsyncSession, user: User, card_id: str) -> Card:
 
 
 async def _load_for_read(db: AsyncSession, user: User, card_id: str) -> tuple[Card, bool]:
-    card_uuid = parse_uuid(card_id)
+    card_uuid = path_uuid_or_404(card_id)
     card_type = await require_card_readable(db, user, card_uuid, mode="module")
     if card_type not in LICENSE_TYPES:
         raise HTTPException(404, "Card not found")
@@ -106,7 +107,7 @@ async def _write(
 
 @router.get("/cards/{card_id}/licenses", response_model=CardLicensesOut)
 async def get_card_licenses(
-    card_id: str,
+    card_id: UUIDPath,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
@@ -117,7 +118,7 @@ async def get_card_licenses(
 
 @router.get("/cards/{card_id}/licenses/{fiscal_year}", response_model=YearLicensesDetailOut)
 async def get_card_licenses_year(
-    card_id: str,
+    card_id: UUIDPath,
     fiscal_year: int = _FY,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
@@ -135,7 +136,7 @@ async def get_card_licenses_year(
     response_model=YearLicensesOut,
 )
 async def put_card_license_cell(
-    card_id: str,
+    card_id: UUIDPath,
     body: LicenseCellWrite,
     fiscal_year: int = _FY,
     metric: str = _METRIC,
@@ -163,7 +164,7 @@ async def put_card_license_cell(
 
 @router.delete("/cards/{card_id}/licenses/{fiscal_year}/items/{metric}/{key}", status_code=204)
 async def delete_card_license_cell(
-    card_id: str,
+    card_id: UUIDPath,
     fiscal_year: int = _FY,
     metric: str = _METRIC,
     key: str = _KEY,
@@ -182,7 +183,7 @@ async def delete_card_license_cell(
 
 @router.post("/cards/{card_id}/licenses/{fiscal_year}/confirm", response_model=YearLicensesOut)
 async def confirm_card_license_year(
-    card_id: str,
+    card_id: UUIDPath,
     fiscal_year: int = _FY,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
@@ -201,7 +202,7 @@ async def confirm_card_license_year(
     response_model=YearLicensesOut,
 )
 async def copy_card_license_to_forecast(
-    card_id: str,
+    card_id: UUIDPath,
     fiscal_year: int = _FY,
     metric: str = _METRIC,
     key: str = _KEY,

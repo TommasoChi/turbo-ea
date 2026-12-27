@@ -1,20 +1,23 @@
 from __future__ import annotations
 
 import uuid
-from typing import Any
+from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field, StrictBool, field_validator
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import get_current_user, parse_uuid
+from app.api.deps import get_current_user, path_uuid_or_404
 from app.database import get_db
 from app.models.calculation import Calculation
 from app.models.card import Card
 from app.models.card_type import CardType
 from app.models.user import User
 from app.schemas.calculation import FillOutcome, TestResult
+from app.schemas.integer_limits import OutputCount, OutputInt32
+from app.schemas.string_limits import SerializedTimestamp, SerializedUUID, documented_length
+from app.schemas.uuid_path import UUIDPath
 from app.services import audit_labels, audit_log
 from app.services.calculation_engine import (
     MAX_FORMULA_LENGTH,
@@ -119,14 +122,14 @@ class CalculationUpdate(BaseModel):
 
 
 class CalculationResponse(BaseModel):
-    id: str
-    name: str
+    id: SerializedUUID
+    name: Annotated[str, documented_length(300)]
     description: str | None = None
-    target_type_key: str
-    target_field_key: str
+    target_type_key: Annotated[str, documented_length(100)]
+    target_field_key: Annotated[str, documented_length(200)]
     formula: str
     is_active: bool
-    execution_order: int
+    execution_order: OutputInt32
     blanks_as_zero: bool = False
     only_when_empty: bool = False
     # Re-run once a day on every active card of the target type, for a formula
@@ -138,10 +141,10 @@ class CalculationResponse(BaseModel):
     # enough for the list endpoint.
     warnings: list[str] = Field(default_factory=list)
     last_error: str | None = None
-    last_run_at: str | None = None
-    created_by: str | None = None
-    created_at: str | None = None
-    updated_at: str | None = None
+    last_run_at: SerializedTimestamp | None = None
+    created_by: SerializedUUID | None = None
+    created_at: SerializedTimestamp | None = None
+    updated_at: SerializedTimestamp | None = None
 
 
 class RecalcCardRef(BaseModel):
@@ -158,7 +161,7 @@ class RecalcFailureGroup(BaseModel):
     """
 
     error: str
-    count: int
+    count: OutputCount
     cards: list[RecalcCardRef] = Field(default_factory=list)
     # True when more cards hit this error than are listed above, so the UI can
     # say "and N more" rather than implying the sample is the whole set.
@@ -169,23 +172,23 @@ class RecalcCalculationReport(BaseModel):
     calculation_id: str
     name: str
     target_field: str
-    succeeded: int
-    failed: int
+    succeeded: OutputCount
+    failed: OutputCount
     failures: list[RecalcFailureGroup] = Field(default_factory=list)
 
 
 class RecalcReport(BaseModel):
-    cards_processed: int
-    calculations_succeeded: int
-    calculations_failed: int
-    cards_filled: int = 0
+    cards_processed: OutputCount
+    calculations_succeeded: OutputCount
+    calculations_failed: OutputCount
+    cards_filled: OutputCount = 0
     # Only calculations that actually ran, in execution order.
     calculations: list[RecalcCalculationReport] = Field(default_factory=list)
 
 
 class ValidateRequest(BaseModel):
     formula: str = Field(..., max_length=MAX_FORMULA_LENGTH)
-    target_type_key: str
+    target_type_key: str = Field(max_length=100)
     # The nightly switch as the editor has it, so the warnings returned are
     # the ones saving would show.
     recalculate_daily: bool = False
@@ -224,7 +227,7 @@ def _to_response(calc: Calculation) -> CalculationResponse:
 
 
 async def _get_calculation(db: AsyncSession, calc_id: str) -> Calculation:
-    calc_uuid = parse_uuid(calc_id, detail="Calculation not found")
+    calc_uuid = path_uuid_or_404(calc_id, detail="Calculation not found")
     result = await db.execute(select(Calculation).where(Calculation.id == calc_uuid))
     calc = result.scalar_one_or_none()
     if not calc:
@@ -239,7 +242,7 @@ async def _get_calculation(db: AsyncSession, calc_id: str) -> Calculation:
 async def list_calculations(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
-    type_key: str | None = Query(None),
+    type_key: str | None = Query(None, max_length=100),
 ):
     # Formulas and their error text are admin-only configuration, and the error
     # text now names real field keys — authenticated is not authorized. The
@@ -279,7 +282,7 @@ async def get_calculated_fields(
 
 @router.get("/{calc_id}", response_model=CalculationResponse)
 async def get_calculation(
-    calc_id: str,
+    calc_id: UUIDPath,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
@@ -354,7 +357,7 @@ async def create_calculation(
 
 @router.patch("/{calc_id}", response_model=CalculationResponse)
 async def update_calculation(
-    calc_id: str,
+    calc_id: UUIDPath,
     body: CalculationUpdate,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
@@ -435,7 +438,7 @@ async def update_calculation(
 
 @router.delete("/{calc_id}", status_code=204)
 async def delete_calculation(
-    calc_id: str,
+    calc_id: UUIDPath,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
@@ -461,7 +464,7 @@ async def delete_calculation(
 
 @router.post("/{calc_id}/activate", response_model=CalculationResponse)
 async def activate_calculation(
-    calc_id: str,
+    calc_id: UUIDPath,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
@@ -494,7 +497,7 @@ async def activate_calculation(
 
 @router.post("/{calc_id}/deactivate", response_model=CalculationResponse)
 async def deactivate_calculation(
-    calc_id: str,
+    calc_id: UUIDPath,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
@@ -515,7 +518,7 @@ async def deactivate_calculation(
 
 @router.post("/{calc_id}/test", response_model=TestResult, response_model_exclude_unset=True)
 async def test_calculation(
-    calc_id: str,
+    calc_id: UUIDPath,
     body: TestRequest,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),

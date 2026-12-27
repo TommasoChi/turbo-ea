@@ -47,6 +47,8 @@ Filtertilstand, synlige kolonner, kolonnebredder, sidebarens bredde og dens samm
 - En SSO-invitationspost oprettes også, så hvis brugeren logger ind via SSO, modtager de automatisk den forhåndstildelte rolle
 - Hvis der ikke er sat nogen adgangskode (en konto med «Pending Setup»), genereres et engangs-token til opsætning af adgangskode. Hvis du sætter flueben ved «Send invitationsmail», leveres det som et link til at angive adgangskoden; ellers angiver brugeren sin adgangskode ved første login via «Glemt adgangskode» på login-siden — hvilket virker, selvom de aldrig har haft en adgangskode
 
+For lokale konti udløber linket til at angive en adgangskode efter **24 timer** og linket til at nulstille den efter **1 time**. Hvert link kan kun bruges én gang. Når du anmoder om et nyt link, bliver det forrige ugyldigt. Hvis siden genindlæses, før du er færdig, skal du åbne den seneste e-mail igen. Hvis linket er udløbet, skal du vælge **Glemt adgangskode** for at få et nyt.
+
 #### Redigering af en bruger
 
 Klik på **redigeringsikonet** på enhver brugerrække for at åbne dialogen Rediger bruger. Du kan ændre:

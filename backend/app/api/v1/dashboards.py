@@ -19,6 +19,7 @@ from collections.abc import Awaitable, Callable
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from pydantic import Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -331,8 +332,8 @@ async def dashboard_kpi(
 async def dashboard_leaderboard(
     rank_by: Literal["average_quality", "card_count"] = Query("average_quality"),
     min_cards: int = Query(3, ge=LEADERBOARD_MIN_CARDS[0], le=LEADERBOARD_MIN_CARDS[1]),
-    card_types: list[str] = Query([], max_length=100),
-    roles: list[str] = Query([], max_length=50),
+    card_types: list[Annotated[str, Field(max_length=100)]] = Query([], max_length=100),
+    roles: list[Annotated[str, Field(max_length=50)]] = Query([], max_length=50),
     counting_roles_only: bool = Query(True),
     top: int = Query(10, ge=1, le=50),
     db: AsyncSession = Depends(get_db),

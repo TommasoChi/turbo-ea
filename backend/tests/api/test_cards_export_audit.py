@@ -111,25 +111,23 @@ class TestCsv:
         # The label, never the key.
         assert row.details == {"context": {"format": "csv", "rows": 0, "card_type": ["IT Asset"]}}
 
-    async def test_unknown_type_falls_back_to_the_key_as_label(self, client, db, env):
-        resp = await client.get("/api/v1/cards/export/csv?type=NoSuchType", headers=env["admin_h"])
-        assert resp.status_code == 200
-
-        [row] = await _committed(db)
-        assert (row.target_id, row.target_label) == ("NoSuchType", "NoSuchType")
-        assert row.details == {"context": {"format": "csv", "rows": 0, "card_type": ["NoSuchType"]}}
-
-    async def test_an_over_long_type_filter_is_clipped_in_details(self, client, db, env):
-        long_type = "x" * 1000
+    @pytest.mark.parametrize("key", ["NoSuchType", "x" * 100], ids=["short", "max_length"])
+    async def test_unknown_type_falls_back_to_the_key_as_label(self, client, db, env, key):
         resp = await client.get(
-            f"/api/v1/cards/export/csv?type={long_type}", headers=env["admin_h"]
+            "/api/v1/cards/export/csv", params={"type": key}, headers=env["admin_h"]
         )
         assert resp.status_code == 200
 
         [row] = await _committed(db)
-        assert row.details == {"context": {"format": "csv", "rows": 0, "card_type": ["x" * 255]}}
-        assert len(row.target_id) <= 100
-        assert len(row.target_label) <= 255
+        assert (row.target_id, row.target_label) == (key, key)
+        assert row.details == {"context": {"format": "csv", "rows": 0, "card_type": [key]}}
+
+    async def test_type_over_limit_is_rejected_without_audit(self, client, db, env):
+        resp = await client.get(
+            "/api/v1/cards/export/csv", params={"type": "x" * 101}, headers=env["admin_h"]
+        )
+        assert resp.status_code == 422
+        assert await _committed(db) == []
 
     async def test_without_inventory_export_is_refused_and_records_nothing(self, client, db, env):
         resp = await client.get("/api/v1/cards/export/csv", headers=env["reader_h"])
@@ -165,6 +163,16 @@ class TestJson:
         [row] = await _committed(db)
         assert (row.target_id, row.target_label) == ("itAsset", "IT Asset")
         assert row.details == {"context": {"format": "json", "rows": 0, "card_type": ["IT Asset"]}}
+
+    async def test_long_unknown_type_is_clipped_in_audit(self, client, db, env):
+        resp = await client.get(
+            "/api/v1/cards/export/json", params={"types": "x" * 1000}, headers=env["admin_h"]
+        )
+        assert resp.status_code == 200
+
+        [row] = await _committed(db)
+        assert row.details == {"context": {"format": "json", "rows": 0, "card_type": ["x" * 255]}}
+        assert (row.target_id, row.target_label) == ("x" * 100, "x" * 255)
 
     async def test_a_long_types_list_names_every_type(self, client, db, env):
         keys = [f"Type{i:02d}{'y' * 20}" for i in range(20)]

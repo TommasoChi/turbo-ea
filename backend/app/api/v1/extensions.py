@@ -48,7 +48,7 @@ import zlib
 from collections.abc import Awaitable, Callable, Collection
 from datetime import UTC, datetime
 from pathlib import Path, PurePosixPath
-from typing import Any
+from typing import Annotated, Any
 from urllib.parse import urljoin, urlsplit
 
 import httpx
@@ -62,7 +62,7 @@ from fastapi import (
     Response,
     UploadFile,
 )
-from fastapi import Path as PathParam
+from fastapi import Path as ApiPath
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -78,11 +78,16 @@ from app.schemas.extension_publishers import (
     CommunityCatalogOut,
     EntitlementOut,
     ExtensionOut,
+    PublisherPermissionError,
+    PublisherRefusalError,
+    PublisherWritePermissionError,
     RevokedOut,
     TrustedPublisherOut,
     TrustedPublishersOut,
     TrustPublisherIn,
 )
+from app.schemas.integer_limits import OutputInt32
+from app.schemas.string_limits import documented_length
 from app.services import audit_log
 from app.services.extensions import agent_tools as ext_agent_tools
 from app.services.extensions import community_catalog, publisher_actions
@@ -161,7 +166,7 @@ class LicenseOut(BaseModel):
     customer_id: str = ""
     key_id: str = ""
     issued_at: datetime | None = None
-    grace_days: int
+    grace_days: OutputInt32
     entitlements: list[dict]
     uploaded_at: datetime | None = None
     # Why the stored license is not in effect (bound to another instance,
@@ -805,7 +810,7 @@ class StoreCatalogOut(BaseModel):
 
 
 class StoreInstallIn(BaseModel):
-    key: str
+    key: Annotated[str, documented_length(64)]
 
 
 def _resolve_store_path(
@@ -1412,7 +1417,13 @@ async def install_from_community(
     return _install_out(install)
 
 
-@router.get("/community/publishers", response_model=TrustedPublishersOut)
+@router.get(
+    "/community/publishers",
+    response_model=TrustedPublishersOut,
+    responses={
+        403: {"model": PublisherPermissionError, "description": "Requires admin.manage_extensions"}
+    },
+)
 async def list_trusted_publishers(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
@@ -1430,7 +1441,31 @@ async def list_trusted_publishers(
     "/community/publishers",
     response_model=TrustedPublisherOut,
     status_code=201,
-    responses={200: {"model": TrustedPublisherOut, "description": "Already trusted"}},
+    responses={
+        200: {"model": TrustedPublisherOut, "description": "Already trusted"},
+        400: {
+            "model": PublisherRefusalError,
+            "description": "not_a_full_extension or publisher_key_unusable",
+        },
+        403: {
+            "model": PublisherWritePermissionError | PublisherRefusalError,
+            "description": (
+                "RBAC or cross-origin cookie denial (string detail), or "
+                "in_app_trust_disabled (code/message detail)"
+            ),
+        },
+        404: {
+            "model": PublisherRefusalError,
+            "description": "community_disabled or not_in_catalogue",
+        },
+        409: {
+            "model": PublisherRefusalError,
+            "description": (
+                "fingerprint_mismatch, publisher_key_mismatch, publisher_set_on_server, or revoked"
+            ),
+        },
+        502: {"model": PublisherRefusalError, "description": "catalogue_unreachable"},
+    },
 )
 @limiter.limit("5/minute")
 async def trust_community_publisher(
@@ -1457,11 +1492,24 @@ async def trust_community_publisher(
     return publisher
 
 
-@router.delete("/community/publishers/{publisher}", status_code=204)
+@router.delete(
+    "/community/publishers/{publisher}",
+    status_code=204,
+    responses={
+        403: {
+            "model": PublisherWritePermissionError,
+            "description": (
+                "Requires admin.trust_extension_publishers; cross-origin cookie writes refused"
+            ),
+        },
+        404: {"model": PublisherRefusalError, "description": "publisher_not_trusted"},
+        409: {"model": PublisherRefusalError, "description": "publisher_set_on_server"},
+    },
+)
 async def untrust_community_publisher(
     # ``extension_trust_store.PUBLISHER_PATTERN`` without its look-ahead, which
     # the validator's regex engine does not have.
-    publisher: str = PathParam(max_length=39, pattern=r"^[a-z0-9]+(?:-[a-z0-9]+)*$"),
+    publisher: str = ApiPath(max_length=39, pattern=r"^[a-z0-9]+(?:-[a-z0-9]+)*$"),
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ) -> None:
@@ -1780,7 +1828,11 @@ _ASSET_MEDIA_TYPES = {
 
 
 @assets_router.get("/{key}/{version}/{asset_path:path}")
-async def get_extension_asset(key: str, version: str, asset_path: str):
+async def get_extension_asset(
+    key: Annotated[str, ApiPath(json_schema_extra={"maxLength": 64})],
+    version: Annotated[str, ApiPath(json_schema_extra={"maxLength": 64})],
+    asset_path: str,
+):
     """Serve an extension's frontend bundle files.
 
     Deliberately unauthenticated: dynamic ``import()`` cannot carry an
