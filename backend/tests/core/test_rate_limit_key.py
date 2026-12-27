@@ -23,6 +23,7 @@ from fastapi import FastAPI
 from starlette.requests import Request
 
 from app.config import settings
+from app.core import rate_limit
 from app.core.rate_limit import limiter, rate_limit_key
 
 
@@ -148,7 +149,8 @@ async def test_rate_limit_enabled(
             monkeypatch.delenv(key)
     if enabled is not None:
         monkeypatch.setenv("RATELIMIT_ENABLED", enabled)
-    isolated = runpy.run_path(inspect.getfile(rate_limit_key))["limiter"]
+    # Mutmut wraps the key function in another file and tracks calls by module name.
+    isolated = runpy.run_path(rate_limit.__file__, run_name=rate_limit.__name__)["limiter"]
     app = FastAPI()
     app.state.limiter = isolated
 
