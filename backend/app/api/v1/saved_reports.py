@@ -198,7 +198,7 @@ async def get_saved_report(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    rid = path_uuid_or_404(report_id)
+    rid = path_uuid_or_404(report_id, detail="Saved report not found")
     report = await _load_report(db, rid)
     if not report:
         raise HTTPException(404, "Saved report not found")
@@ -220,11 +220,13 @@ async def update_saved_report(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    rid = path_uuid_or_404(report_id)
+    rid = path_uuid_or_404(report_id, detail="Saved report not found")
+    # Locked so an overlapping PATCH sees a committed unshare before writing shares.
     result = await db.execute(
         select(SavedReport)
         .options(selectinload(SavedReport.shared_with_users))
         .where(SavedReport.id == rid)
+        .with_for_update()
     )
     report = result.scalar_one_or_none()
     if not report:
@@ -243,14 +245,14 @@ async def update_saved_report(
         setattr(report, field, value)
 
     # Update shares via ORM relationship to avoid session conflicts
-    if shared_with is not None:
-        if report.visibility == "shared" and shared_with:
-            user_ids = _shared_user_ids(shared_with)
-            if user_ids:
-                user_result = await db.execute(select(User).where(User.id.in_(user_ids)))
-                report.shared_with_users = list(user_result.scalars().all())
-            else:
-                report.shared_with_users = []
+    if report.visibility != "shared":
+        # A share row grants access, so rows exist only while the item is shared.
+        report.shared_with_users = []
+    elif shared_with is not None:
+        user_ids = _shared_user_ids(shared_with)
+        if user_ids:
+            user_result = await db.execute(select(User).where(User.id.in_(user_ids)))
+            report.shared_with_users = list(user_result.scalars().all())
         else:
             report.shared_with_users = []
 
@@ -267,7 +269,7 @@ async def delete_saved_report(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    rid = path_uuid_or_404(report_id)
+    rid = path_uuid_or_404(report_id, detail="Saved report not found")
     result = await db.execute(select(SavedReport).where(SavedReport.id == rid))
     report = result.scalar_one_or_none()
     if not report:

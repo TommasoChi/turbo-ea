@@ -1,11 +1,13 @@
 """Per-card inherited authorization stays gated and respects target visibility."""
 
 import pytest
+from sqlalchemy import select
 
 from app.models.app_settings import AppSettings
+from app.models.role import Role
 from app.models.stakeholder import Stakeholder
 from app.models.stakeholder_role_definition import StakeholderRoleDefinition
-from app.services import organization_cones
+from app.services import card_read_scope, organization_cones
 from app.services.permission_service import PermissionService
 from tests.conftest import create_card, create_card_type, create_role, create_user
 
@@ -370,10 +372,6 @@ async def test_inherited_cost_controller_applies_to_bulk_candidates(db):
 
 
 async def test_inherited_effective_flags_and_provenance_respect_source_visibility(db):
-    from sqlalchemy import select
-
-    from app.models.role import Role
-
     await create_role(db, key="provenance_member", label="Member", permissions={})
     await create_card_type(db, key="Organization")
     await create_card_type(db, key="Application")
@@ -441,3 +439,74 @@ async def test_inherited_effective_flags_and_provenance_respect_source_visibilit
             ],
         }
     ]
+
+
+async def _inherit(db, chart, key, permissions, name="Target"):
+    """Give the report a role on a new card, which the manager then inherits."""
+    from tests.conftest import create_stakeholder_role_def
+
+    await create_stakeholder_role_def(
+        db, card_type_key="Application", key=key, permissions=permissions
+    )
+    card = await create_card(db, name=name)
+    db.add(Stakeholder(card_id=card.id, user_id=chart.report.id, role=key))
+    await db.flush()
+    return card
+
+
+async def test_inherited_grants_come_from_the_requested_card_only(db, permission_chart):
+    chart = permission_chart
+    target = await _inherit(db, chart, "reader", {"card.view": True})
+    await _inherit(db, chart, "editor", {"card.view": True, "card.edit": True}, name="Elsewhere")
+
+    result = await PermissionService.get_effective_card_permissions(db, chart.manager, target.id)
+
+    assert result["card_level"] == {"card.view": True}
+    assert [role["role_key"] for role in result["inherited_stakeholder_roles"]] == ["reader"]
+
+
+async def test_cones_on_with_nothing_inherited_lists_no_roles_and_does_no_lookup(
+    db, permission_chart, monkeypatch
+):
+    chart = permission_chart
+    target = await create_card(db, name="Target")
+
+    async def must_not_run(*_args, **_kwargs):
+        raise AssertionError("nothing inherited, so no readability lookup")
+
+    monkeypatch.setattr(card_read_scope, "is_card_readable", must_not_run)
+
+    result = await PermissionService.get_effective_card_permissions(db, chart.manager, target.id)
+
+    assert result["inherited_stakeholder_roles"] == []
+    assert result["card_level"] == {}
+
+
+async def test_inherited_view_grant_does_not_wait_for_the_readability_answer(
+    db, permission_chart, monkeypatch
+):
+    chart = permission_chart
+    target = await _inherit(
+        db, chart, "editor", {"card.view": True, "card.edit": True, "card.delete": False}
+    )
+
+    async def unreadable(*_args, **_kwargs):
+        return False
+
+    monkeypatch.setattr(card_read_scope, "is_card_readable", unreadable)
+    result = await PermissionService.get_effective_card_permissions(db, chart.manager, target.id)
+
+    assert result["card_level"] == {"card.view": True}
+
+
+async def test_an_inherited_edit_grant_without_read_gives_nothing(db, permission_chart):
+    chart = permission_chart
+    role = await db.scalar(select(Role).where(Role.key == "chart_member"))
+    role.permissions = {}
+    await db.flush()
+    PermissionService.invalidate_role_cache("chart_member")
+    target = await _inherit(db, chart, "editor", {"card.edit": True})
+
+    result = await PermissionService.get_effective_card_permissions(db, chart.manager, target.id)
+
+    assert result["card_level"] == {}

@@ -318,6 +318,21 @@ class TestDeleteBookmark:
         assert resp.status_code == 404
 
 
+@pytest.mark.parametrize(
+    ("method", "suffix", "body"),
+    [("PATCH", "", {"name": "Ghost"}), ("DELETE", "", None), ("GET", "/odata", None)],
+)
+async def test_malformed_id_returns_404(client, db, bm_env, method, suffix, body):
+    resp = await client.request(
+        method,
+        f"/api/v1/bookmarks/not-a-uuid{suffix}",
+        json=body,
+        headers=auth_headers(bm_env["admin"]),
+    )
+    assert resp.status_code == 404
+    assert resp.json()["detail"] == "Bookmark not found"
+
+
 # ---------------------------------------------------------------
 # GET /bookmarks/{id}/odata  (feed)
 # ---------------------------------------------------------------

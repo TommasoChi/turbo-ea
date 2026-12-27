@@ -21,6 +21,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - Invitation and password reset links use single-use tokens outside the query string. Changing the email address or sign-in provider invalidates existing links. Reissue outstanding links in the old format.
 - Sign-in now protects private settings and card logos. SSO-protected diagrams and portals reveal their names only after sign-in.
 
+## [2.253.1] - 2026-12-26
+
+### Fixed
+
+- Saved reports and saved inventory views: opening, changing or deleting one with a malformed id answers "not found" instead of a server error.
+
+### Security
+
+- Saved reports and saved inventory views: changing one from shared to private or public ends its sharing. The upgrade applies the same rule to existing reports and views.
+
 ## [2.253.0] - 2026-12-23
 
 ### Added
