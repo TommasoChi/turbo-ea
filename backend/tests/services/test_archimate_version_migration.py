@@ -23,6 +23,10 @@ from app.models.base import Base
 from app.models.diagram import Diagram
 from app.services.archimate.sync_revision import content_digest
 from tests.conftest import auth_headers, create_user
+from tests.services.legacy_approval_permissions import (
+    MEMBER_PERMISSIONS_230,
+    TECH_APP_OWNER_CARD_PERMISSIONS_230,
+)
 from tests.services.legacy_archimate_schema import CATALOGUES, initialize, isolated_schema, reflect
 from tests.services.test_workspace_io_local_state import native_bundle
 
@@ -727,7 +731,6 @@ async def test_227_ppm_reference_upgrade_preserves_rows_and_restart(test_engine,
 
 async def test_230_approval_upgrade_and_restart(test_engine, monkeypatch):
     from alembic import command
-    from app.core.permissions import MEMBER_PERMISSIONS, TECH_APP_OWNER_CARD_PERMISSIONS
     from app.models.role import Role
     from app.models.stakeholder_role_definition import StakeholderRoleDefinition
     from app.models.user import User
@@ -756,14 +759,14 @@ async def test_230_approval_upgrade_and_restart(test_engine, monkeypatch):
                 sort_order=2,
                 color="#1976d2",
                 is_default=True,
-                permissions={**MEMBER_PERMISSIONS, "inventory.approval_status": True},
+                permissions=dict(MEMBER_PERMISSIONS_230),
             )
             owner = StakeholderRoleDefinition(
                 card_type_key="Application",
                 key="technicalApplicationOwner",
                 label="Technical Application Owner",
                 is_required=True,
-                permissions={**TECH_APP_OWNER_CARD_PERMISSIONS, "card.approval_status": False},
+                permissions=dict(TECH_APP_OWNER_CARD_PERMISSIONS_230),
             )
             db.add_all([viewer, member, owner])
             user = await create_user(db, role="member")

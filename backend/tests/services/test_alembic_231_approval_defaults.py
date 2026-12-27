@@ -13,6 +13,14 @@ from app.models.stakeholder import Stakeholder
 from app.models.stakeholder_role_definition import StakeholderRoleDefinition
 from app.services.seed import seed_metamodel
 from tests.conftest import create_card, create_user
+from tests.services.legacy_approval_permissions import APP_PERMISSIONS_230
+
+
+async def seed_historical_defaults(db):
+    await seed_metamodel(db)
+    for role in await db.scalars(select(Role).where(Role.key.in_(APP_PERMISSIONS_230))):
+        role.permissions = dict(APP_PERMISSIONS_230[role.key])
+    await db.flush()
 
 
 async def upgrade(db):
@@ -32,7 +40,7 @@ async def upgrade(db):
 
 
 async def test_upgrade_scoped_grants_only_once(db):
-    await seed_metamodel(db)
+    await seed_historical_defaults(db)
     roles = {r.key: r for r in await db.scalars(select(Role))}
     definitions = {r.key: r for r in await db.scalars(select(StakeholderRoleDefinition))}
     for key in ("member", "bpm_admin"):
@@ -97,7 +105,7 @@ async def test_upgrade_scoped_grants_only_once(db):
     ],
 )
 async def test_only_exact_factory_roles_lose_global_approval(db, automations, factory):
-    await seed_metamodel(db)
+    await seed_historical_defaults(db)
     originals = {}
     for role in await db.scalars(select(Role).where(Role.key.in_(["member", "bpm_admin"]))):
         template = {k: v for k, v in role.permissions.items() if not k.startswith("automations.")}
@@ -114,7 +122,7 @@ async def test_only_exact_factory_roles_lose_global_approval(db, automations, fa
 
 
 async def test_local_approvals_archived_viewer_and_deliberate_default_survive(db, caplog):
-    await seed_metamodel(db)
+    await seed_historical_defaults(db)
     roles = {r.key: r for r in await db.scalars(select(Role))}
     roles["viewer"].is_archived = True
     roles["viewer"].is_system = False
@@ -145,7 +153,7 @@ async def test_local_approvals_archived_viewer_and_deliberate_default_survive(db
 
 
 async def test_normalizes_historical_grants_and_keeps_nonfactory_member_default(db, caplog):
-    await seed_metamodel(db)
+    await seed_historical_defaults(db)
     roles = {r.key: r for r in await db.scalars(select(Role))}
     roles["viewer"].is_default = False
     member = roles["member"]
@@ -167,7 +175,7 @@ async def test_normalizes_historical_grants_and_keeps_nonfactory_member_default(
     "permissions", [{"*": True}, {"*": "yes"}, ["inventory.view"], None, {"admin.users": "false"}]
 )
 async def test_factory_member_does_not_promote_unsafe_viewer(db, caplog, permissions):
-    await seed_metamodel(db)
+    await seed_historical_defaults(db)
     roles = {r.key: r for r in await db.scalars(select(Role))}
     member, viewer = roles["member"], roles["viewer"]
     viewer.is_default = False
