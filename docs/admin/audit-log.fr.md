@@ -166,6 +166,8 @@ Un enregistrement qui ne change rien n'est pas consigné, pas plus qu'un utilisa
 
 Lorsqu’un publicateur est approuvé, le serveur enregistre une décision `admin.extension.publisher.trusted` réussie avant de sauvegarder la clé. Si la sauvegarde échoue, recherchez une seconde entrée pour le même publicateur avec le résultat `failure` et le motif `persistence_failed`. Consultez **Extensions → Installées → Publicateurs de confiance** pour connaître les clés actives.
 
+Si le backend s’arrête après la suppression d’un publicateur mais avant la validation de l’entrée du journal, le publicateur reste supprimé. Au démarrage suivant, le backend vérifie la suppression en attente dans le même fichier chiffré que la liste des publicateurs. Il enregistre `admin.extension.publisher.untrusted` avec l’heure, l’administrateur et les détails de la requête d’origine uniquement si cet événement manque. Cette vérification a lieu même si la confiance dans l’application est désactivée. Si la récupération échoue, les suppressions suivantes sont bloquées. Pour réessayer, conservez le fichier et le `SECRET_KEY` d’origine, consultez les journaux du backend et redémarrez-le après correction du problème signalé.
+
 ### Exports de données { #data-exports }
 
 Chaque fois que des données quittent l'instance en masse, une entrée `access` enregistre qui les a emportées, en quelle quantité et sous quelle forme. L'entrée est écrite avant l'envoi du fichier, si bien qu'un export dont le téléchargement n'a jamais abouti figure tout de même au journal.

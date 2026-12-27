@@ -166,6 +166,8 @@ En gemning, der ikke ændrer noget, registreres ikke, og det gør en bruger, der
 
 Når en udgiver tildeles tillid, registrerer serveren en vellykket `admin.extension.publisher.trusted`-beslutning, før den gemmer nøglen. Hvis lagringen mislykkes, skal du finde en anden post for samme udgiver med resultatet `failure` og årsagen `persistence_failed`. Se **Udvidelser → Installerede → Betroede udgivere** for at se de aktive nøgler.
 
+Hvis backend stopper efter at have fjernet en udgiver, men før logposten er gemt, forbliver udgiveren fjernet. Ved næste start kontrollerer backend den afventende fjernelse i samme krypterede fil som udgiverlisten. Den registrerer kun `admin.extension.publisher.untrusted` med det oprindelige tidspunkt, administrator og anmodningsdetaljer, hvis hændelsen mangler. Kontrollen kører også, når tillid i appen er slået fra. Hvis gendannelsen mislykkes, blokeres yderligere fjernelser af udgivere. Behold filen og den oprindelige `SECRET_KEY`, kontrollér backend-loggene, og genstart backend efter at have løst det rapporterede problem for at prøve igen.
+
 ### Dataeksporter { #data-exports }
 
 Hver gang data forlader instansen i bulk, registrerer en `access`-post, hvem der tog dem, hvor meget og i hvilken form. Posten skrives, før filen sendes, så en eksport, hvis download aldrig blev gennemført, står stadig i loggen.

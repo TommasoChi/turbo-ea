@@ -166,6 +166,8 @@ Un salvataggio che non cambia nulla non viene registrato, né lo è un utente ch
 
 Quando viene concessa la fiducia a un publisher, il server registra una decisione `admin.extension.publisher.trusted` riuscita prima di salvare la chiave. Se il salvataggio fallisce, cerca una seconda voce per lo stesso publisher con esito `failure` e motivo `persistence_failed`. Consulta **Estensioni → Installate → Publisher attendibili** per vedere le chiavi attive.
 
+Se il backend si arresta dopo aver rimosso un publisher ma prima di confermare la voce di registro, il publisher resta rimosso. All’avvio successivo il backend verifica la rimozione in sospeso nello stesso file cifrato che contiene l’elenco dei publisher. Registra `admin.extension.publisher.untrusted` con l’ora, l’amministratore e i dettagli della richiesta originali solo se l’evento manca. La verifica avviene anche quando la fiducia dall’app è disattivata. Se il recupero fallisce, ulteriori rimozioni di publisher sono bloccate. Per riprovare, conserva il file e il `SECRET_KEY` originale, controlla i log del backend e riavvialo dopo aver risolto il problema segnalato.
+
 ### Esportazioni di dati { #data-exports }
 
 Ogni volta che i dati lasciano l'istanza in blocco, una voce `access` registra chi li ha presi, quanti e in quale forma. La voce viene scritta prima dell'invio del file, quindi anche un'esportazione il cui download non è mai terminato resta registrata.

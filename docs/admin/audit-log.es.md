@@ -166,6 +166,8 @@ Un guardado que no cambia nada no se registra, como tampoco un usuario que edita
 
 Al conceder confianza a un editor, el servidor registra una decisión `admin.extension.publisher.trusted` satisfactoria antes de guardar la clave. Si falla el guardado, busque otra entrada para el mismo editor con el resultado `failure` y el motivo `persistence_failed`. Consulte **Extensiones → Instaladas → Editores de confianza** para ver las claves activas.
 
+Si el backend se detiene después de eliminar un editor pero antes de confirmar la entrada del registro, el editor sigue eliminado. En el siguiente arranque, el backend comprueba la eliminación pendiente en el mismo archivo cifrado que la lista de editores. Solo registra `admin.extension.publisher.untrusted` con la hora, el administrador y los detalles originales de la solicitud si falta ese evento. Esta comprobación también se ejecuta cuando la confianza desde la aplicación está desactivada. Si falla la recuperación, se bloquean las siguientes eliminaciones de editores. Para reintentar, conserve el archivo y el `SECRET_KEY` original, revise los registros del backend y reinícielo tras resolver el problema indicado.
+
 ### Exportaciones de datos { #data-exports }
 
 Cada vez que los datos salen de la instancia de forma masiva, una entrada `access` registra quién se los llevó, cuántos y en qué formato. La entrada se escribe antes de enviar el archivo, así que una exportación cuya descarga nunca terminó también queda registrada.

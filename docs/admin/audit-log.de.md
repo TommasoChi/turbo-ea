@@ -166,6 +166,8 @@ Eine Speicherung, die nichts ändert, wird nicht erfasst, ebenso wenig wie ein B
 
 Bei der Freigabe eines Publishers protokolliert der Server vor dem Speichern des Schlüssels eine erfolgreiche Entscheidung `admin.extension.publisher.trusted`. Schlägt das Speichern fehl, suchen Sie nach einem zweiten Eintrag für denselben Publisher mit dem Ergebnis `failure` und dem Grund `persistence_failed`. Unter **Erweiterungen → Installiert → Vertrauenswürdige Publisher** sehen Sie die aktiven Schlüssel.
 
+Wenn das Backend nach dem Entfernen eines Publishers, aber vor dem Festschreiben des Protokolleintrags stoppt, bleibt der Publisher entfernt. Beim nächsten Start prüft das Backend die ausstehende Entfernung in derselben verschlüsselten Datei wie die Publisher-Liste. Es protokolliert `admin.extension.publisher.untrusted` mit ursprünglicher Zeit, Administrator und Anfragedetails nur, wenn das Ereignis fehlt. Diese Prüfung erfolgt auch bei deaktiviertem Vertrauen in der App. Schlägt die Wiederherstellung fehl, werden weitere Publisher-Entfernungen blockiert. Bewahren Sie für einen erneuten Versuch die Datei und den ursprünglichen `SECRET_KEY` auf, prüfen Sie die Backend-Protokolle und starten Sie das Backend nach Behebung des gemeldeten Problems neu.
+
 ### Datenexporte { #data-exports }
 
 Jedes Mal, wenn Daten die Instanz in großem Umfang verlassen, hält ein `access`-Eintrag fest, wer sie mitgenommen hat, wie viel und in welcher Form. Der Eintrag wird geschrieben, bevor die Datei gesendet wird, sodass auch ein Export, dessen Download nie abgeschlossen wurde, aufgezeichnet ist.

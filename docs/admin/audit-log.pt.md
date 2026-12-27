@@ -166,6 +166,8 @@ Uma gravação que não altera nada não é registrada, nem um usuário que edit
 
 Ao conceder confiança a um publicador, o servidor regista uma decisão `admin.extension.publisher.trusted` bem-sucedida antes de guardar a chave. Se a gravação falhar, procure uma segunda entrada para o mesmo publicador com o resultado `failure` e o motivo `persistence_failed`. Consulte **Extensões → Instaladas → Publicadores de confiança** para ver as chaves ativas.
 
+Se o backend parar depois de remover um publicador, mas antes de confirmar a entrada no registo, o publicador permanece removido. No arranque seguinte, o backend verifica a remoção pendente no mesmo ficheiro cifrado da lista de publicadores. Regista `admin.extension.publisher.untrusted` com a hora, o administrador e os detalhes originais do pedido apenas se esse evento estiver em falta. Esta verificação também ocorre quando a confiança na aplicação está desativada. Se a recuperação falhar, as remoções posteriores de publicadores são bloqueadas. Para tentar novamente, mantenha o ficheiro e o `SECRET_KEY` original, consulte os registos do backend e reinicie-o após corrigir o problema indicado.
+
 ### Exportações de dados { #data-exports }
 
 Toda vez que dados saem da instância em massa, uma entrada `access` registra quem os levou, quanto e em que formato. A entrada é gravada antes de o arquivo ser enviado, então uma exportação cujo download nunca terminou também fica registrada.
