@@ -17,7 +17,7 @@ from sqlalchemy import select
 
 from app.database import async_session
 from app.services import audit_log
-from app.services.extensions import community_catalog, publisher_trust
+from app.services.extensions import community_catalog, publisher_actions, publisher_trust
 from app.services.extensions.agent_tools import start_agent_tools
 from app.services.extensions.events import start_extension_event_dispatchers
 from app.services.extensions.field_contributions import heal_contributions
@@ -33,6 +33,13 @@ from app.services.extensions.notification_types import start_notification_types
 from app.services.extensions.registry import extension_registry
 
 logger = logging.getLogger(__name__)
+
+
+async def _recover_publisher_removal() -> None:
+    try:
+        await publisher_actions.recover_pending_removal(async_session)
+    except Exception:
+        logger.error("Pending publisher removal audit recovery failed; retained for retry")
 
 
 async def _prune_publisher_trust() -> None:
@@ -108,6 +115,7 @@ async def _heal_metamodel_contributions() -> None:
 
 async def initialize_extensions(report: LoadReport) -> list[asyncio.Task]:
     """Full lifespan init. Returns job tasks for the caller to cancel on shutdown."""
+    await _recover_publisher_removal()
     await _prune_publisher_trust()
     try:
         await _reconcile_rows(report)

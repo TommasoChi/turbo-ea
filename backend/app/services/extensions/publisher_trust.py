@@ -32,7 +32,7 @@ import asyncio
 import logging
 import threading
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from typing import Any
 
@@ -123,6 +123,7 @@ class PublisherTrust:
     source: TrustSource
     trusted_by: str | None = None
     trusted_at: str | None = None
+    pending_id: str | None = None
 
     @property
     def record(self) -> store.TrustedPublisher:
@@ -165,10 +166,18 @@ class DroppedRecord:
 _write_lock = threading.Lock()
 
 
-def _save(records: Mapping[str, store.TrustedPublisher]) -> list[DroppedRecord]:
+def _save(
+    records: Mapping[str, store.TrustedPublisher],
+    *,
+    pending: store.PendingRemoval | None | store.KeepPending = store.KEEP_PENDING,
+) -> list[DroppedRecord]:
     """Save the records that can count and return the others. Call it locked."""
     problems = stored_record_problems(records)
-    store.save({name: rec for name, rec in records.items() if name not in problems})
+    kept = {name: rec for name, rec in records.items() if name not in problems}
+    if pending is store.KEEP_PENDING:
+        store.save(kept)
+    else:
+        store.save(kept, pending=pending)
     dropped = []
     for publisher, why in problems.items():
         logger.warning("Dropped the trust in extension publisher %r: %s", publisher, why)
@@ -338,26 +347,58 @@ async def trust(url: str, key: str, fingerprint: str, *, trusted_by: str) -> Tru
     return await publish_trust(result)
 
 
-def _remove(publisher: str) -> PublisherTrust:
+def _remove(publisher: str, *, pending: store.PendingRemoval | None = None) -> PublisherTrust:
     with _write_lock:
         if publisher_trust_sources().get(publisher) == "server":
             raise TrustRefused(SET_ON_SERVER)
         records = store.load_for_update()
+        if store.pending_removal() is not None:
+            raise RuntimeError("A publisher removal audit is pending")
         record = records.pop(publisher, None)
         if record is None:
             raise TrustRefused(NOT_TRUSTED)
-        _save(records)
-    return PublisherTrust(publisher, record.key, "app", record.trusted_by, record.trusted_at)
+        if pending is None:
+            _save(records)
+        else:
+            pending = replace(
+                pending, publisher=publisher, fingerprint=cat.fingerprint(record.key) or ""
+            )
+            _save(records, pending=pending)
+    return PublisherTrust(
+        publisher,
+        record.key,
+        "app",
+        record.trusted_by,
+        record.trusted_at,
+        pending.audit_id if pending else None,
+    )
 
 
 def undo_untrust(removed: PublisherTrust) -> None:
     """Put back the record :func:`untrust` removed, unless there is a new one."""
     with _write_lock:
         records = store.load_for_update()
+        if removed.pending_id is not None:
+            pending = store.pending_removal()
+            if pending is None or pending.audit_id != removed.pending_id:
+                return
         if removed.publisher not in records:
-            _save({**records, removed.publisher: removed.record})
+            records[removed.publisher] = removed.record
+        if removed.pending_id is None:
+            _save(records)
+        else:
+            _save(records, pending=None)
 
 
-async def untrust(publisher: str) -> PublisherTrust:
+async def untrust(publisher: str, *, pending: store.PendingRemoval | None = None) -> PublisherTrust:
     """Remove an in-app record and return it. Allowed with the setting off."""
-    return await _change(lambda: _remove(publisher), undo_untrust)
+    return await _change(lambda: _remove(publisher, pending=pending), undo_untrust)
+
+
+def finish_removal(audit_id: str) -> None:
+    """Clear only the already committed audit intent, never restore its grant."""
+    with _write_lock:
+        records = store.load_for_update()
+        pending = store.pending_removal()
+        if pending is not None and pending.audit_id == audit_id:
+            store.save(records, pending=None)

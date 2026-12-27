@@ -11,6 +11,7 @@ import threading
 from unittest.mock import AsyncMock
 
 import pytest
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
 from app.core import extension_trust_store as store
@@ -284,7 +285,7 @@ async def test_audit_outcome_serializes_repeated_changes(monkeypatch, first_remo
     assert fingerprint is not None
     payload = TrustPublisherIn(key="local-bob--jira", fingerprint=fingerprint)
     user = User(display_name="Ada")
-    first, second = AsyncMock(), AsyncMock()
+    first, second = AsyncMock(spec=AsyncSession), AsyncMock(spec=AsyncSession)
     writing, waiting, release, finish = (asyncio.Event() for _ in range(4))
     second.commit.side_effect = waiting.set
 

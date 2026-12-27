@@ -166,6 +166,8 @@ A save that changes nothing is not recorded, and neither is a user editing their
 
 For a publisher grant, the server records a successful `admin.extension.publisher.trusted` decision before it saves the key. If saving fails, look for a second entry for the same publisher with the outcome `failure` and reason `persistence_failed`. Check **Extensions → Installed → Trusted publishers** to see which keys are active.
 
+If the backend stops after removing a publisher but before it commits the log entry, the publisher stays removed. At the next startup, the backend checks the pending removal in the same encrypted file as the publisher list. It records `admin.extension.publisher.untrusted` with the original time, administrator and request details only if that event is missing. This check also runs when in-app trust is off. If recovery fails, further publisher removals are blocked. To retry, keep the file and the original `SECRET_KEY` in place, check the backend logs and restart the backend after fixing the reported problem.
+
 ### Data exports
 
 Every time data leaves the instance in bulk, an `access` entry records who took it, how much and in which form. The entry is written before the file is sent, so an export whose download was never finished is still on the record.

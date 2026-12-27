@@ -417,7 +417,7 @@ def _jsonable(value: Any) -> Any:
     return json.loads(json.dumps(value, default=_json_default))
 
 
-def _impersonator_id(raw: str) -> uuid.UUID | None:
+def _impersonator_id(raw: str | None) -> uuid.UUID | None:
     try:
         return uuid.UUID(raw)
     except (TypeError, ValueError):
@@ -507,6 +507,9 @@ def log_line(entry: AuditLogEntry) -> str:
 async def record(
     db: AsyncSession,
     *,
+    request_metadata: Mapping[str, str | None] | None = None,
+    entry_id: uuid.UUID | None = None,
+    occurred_at: datetime | None = None,
     action: str,
     category: str,
     outcome: str = "success",
@@ -521,6 +524,8 @@ async def record(
 ) -> AuditLogEntry:
     """Write one audit row and emit it on ``turbo_ea.audit``. Never commits.
 
+    ``entry_id`` / ``occurred_at`` retain the identity and time of a sealed
+    publisher-removal intent replayed after interruption.
     ``actor`` is the ``User`` who acted (its id and email are snapshotted);
     ``subject_email`` the account acted upon; ``target`` a
     ``(type, id, label)`` tuple (shorter tuples pad with ``None``).
@@ -544,6 +549,18 @@ async def record(
         context=context,
         details=details,
     )
+    if entry_id is not None:
+        entry.id = entry_id
+    if occurred_at is not None:
+        entry.created_at = occurred_at
+    if request_metadata is not None:
+        entry.origin = _clip(request_metadata.get("origin"), _WIDTHS["origin"])
+        entry.ip = _clip(request_metadata.get("ip"), _WIDTHS["ip"])
+        entry.user_agent = _clip(request_metadata.get("user_agent"), _WIDTHS["user_agent"])
+        entry.impersonator_user_id = _impersonator_id(request_metadata.get("impersonator_id"))
+        entry.impersonated_role = _clip(
+            request_metadata.get("impersonated_role"), _WIDTHS["impersonated_role"]
+        )
     db.add(entry)
     await db.flush()
     AUDIT_LOGGER.info(log_line(entry))

@@ -33,8 +33,11 @@ import re
 import tempfile
 from collections.abc import Mapping
 from dataclasses import asdict, dataclass
+from datetime import datetime
+from enum import Enum
 from pathlib import Path
 from typing import Any
+from uuid import UUID
 
 from cryptography.fernet import Fernet, InvalidToken
 
@@ -91,6 +94,66 @@ class TrustedPublisher:
     trusted_at: str | None
 
 
+# Outside PUBLISHER_PATTERN: never a signing identity.
+PENDING_REMOVAL_KEY = "_pending_removal"
+
+
+@dataclass(frozen=True)
+class PendingRemoval:
+    audit_id: str
+    publisher: str
+    fingerprint: str
+    actor_id: str | None
+    actor_email: str | None
+    occurred_at: str
+    origin: str | None = "system"
+    ip: str | None = None
+    user_agent: str | None = None
+    impersonator_id: str | None = None
+    impersonated_role: str | None = None
+
+
+class KeepPending(Enum):
+    KEEP = "keep"
+
+
+KEEP_PENDING = KeepPending.KEEP
+
+
+def is_canonical_fingerprint(value: str) -> bool:
+    return re.fullmatch(r"[0-9a-f]{4}(?: [0-9a-f]{4}){15}", value) is not None
+
+
+def _pending(doc: Mapping[str, Any]) -> PendingRemoval | None:
+    if PENDING_REMOVAL_KEY not in doc:
+        return None
+    try:
+        pending = PendingRemoval(**doc[PENDING_REMOVAL_KEY])
+        UUID(pending.audit_id)
+        if pending.actor_id is not None:
+            UUID(pending.actor_id)
+        stamp = datetime.fromisoformat(pending.occurred_at)
+        if stamp.tzinfo is None or not PUBLISHER_PATTERN.fullmatch(pending.publisher):
+            raise ValueError
+        if not is_canonical_fingerprint(pending.fingerprint):
+            raise ValueError
+        metadata = (
+            pending.actor_email,
+            pending.origin,
+            pending.ip,
+            pending.user_agent,
+            pending.impersonator_id,
+            pending.impersonated_role,
+        )
+        if any(value is not None and not isinstance(value, str) for value in metadata):
+            raise ValueError
+        if pending.impersonator_id is not None:
+            UUID(pending.impersonator_id)
+    except (TypeError, ValueError, AttributeError) as exc:
+        raise ValueError("unusable pending publisher removal") from exc
+    return pending
+
+
 # The last parsed file and the file identity it was parsed from.
 _Stamp = tuple[str, int, int, int, bytes]
 _cache: tuple[_Stamp, dict[str, TrustedPublisher]] | None = None
@@ -120,8 +183,7 @@ def _parse_record(publisher: str, raw: Any) -> TrustedPublisher | None:
     )
 
 
-def _parse(sealed: str, *, strict: bool = False) -> dict[str, TrustedPublisher]:
-    """Writers need a complete record set. Verification may skip individual bad records."""
+def _document(sealed: str) -> dict[str, Any]:
     plain = unseal(sealed)
     if plain is None:
         raise ValueError("ignored, it was not sealed by this instance (was SECRET_KEY changed?)")
@@ -131,8 +193,17 @@ def _parse(sealed: str, *, strict: bool = False) -> dict[str, TrustedPublisher]:
         raise ValueError("ignored, it is not valid JSON") from exc
     if not isinstance(doc, dict):
         raise ValueError("ignored, it is not a list of publishers")
+    return doc
+
+
+def _parse(sealed: str, *, strict: bool = False) -> dict[str, TrustedPublisher]:
+    """Writers need a complete record set; pending audit metadata is never trust."""
+    doc = _document(sealed)
+    _pending(doc)
     records: dict[str, TrustedPublisher] = {}
     for publisher, raw in doc.items():
+        if publisher == PENDING_REMOVAL_KEY:
+            continue
         record = _parse_record(publisher, raw)
         if record is None:
             problem = f"ignored the unusable record of publisher {publisher!r}"
@@ -183,10 +254,28 @@ def load_for_update() -> dict[str, TrustedPublisher]:
     return _parse(sealed, strict=True)
 
 
-def save(records: Mapping[str, TrustedPublisher]) -> None:
+def pending_removal() -> PendingRemoval | None:
+    try:
+        sealed = TRUST_STORE_PATH.read_text(encoding="ascii")
+    except FileNotFoundError:
+        return None
+    return _pending(_document(sealed))
+
+
+def save(
+    records: Mapping[str, TrustedPublisher],
+    *,
+    pending: PendingRemoval | None | KeepPending = KEEP_PENDING,
+) -> None:
     """Replace the whole list, atomically: a reader sees the old or the new file."""
     path = TRUST_STORE_PATH
-    sealed = seal(json.dumps({name: asdict(rec) for name, rec in records.items()}))
+    if pending is KEEP_PENDING:
+        pending = pending_removal()
+    document = {name: asdict(rec) for name, rec in records.items()}
+    if isinstance(pending, PendingRemoval):
+        document[PENDING_REMOVAL_KEY] = asdict(pending)
+    _pending(document)
+    sealed = seal(json.dumps(document))
     path.parent.mkdir(parents=True, exist_ok=True)
     fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.")
     try:
