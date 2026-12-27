@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 from datetime import UTC, datetime, timedelta
 from typing import Any
-from unittest.mock import Mock
+from unittest.mock import AsyncMock, Mock
 
 import pytest
 from httpx import ASGITransport, AsyncClient
@@ -739,3 +739,65 @@ async def test_unreadable_volume_after_prepare_still_audits_failure(
     assert "Publisher trust compensation failed" in caplog.text
     assert "private-volume" not in caplog.text
     assert extension_trust_store.load() == {}
+
+
+@pytest.mark.parametrize("manage", [False, True], ids=["trust-only", "manage-and-trust"])
+@pytest.mark.parametrize("existing", [False, True], ids=["created", "repeated"])
+async def test_grant_response_respects_management_permission(
+    client, db, keys, server, monkeypatch, manage, existing
+):
+    user = await role_user(db, "security", TRUST, *([MANAGE] if manage else []))
+    publish_code(server, keys)
+    db.add(
+        Extension(
+            key=CODE_KEY,
+            name="Private disabled install",
+            version="1.0.0",
+            status="disabled",
+            manifest={},
+        )
+    )
+    await db.flush()
+    if existing:
+        trust_publisher_in_app(
+            "bob", keys["bob_pub"], trusted_by="Other grantor", trusted_at="2026-01-01T00:00:00Z"
+        )
+    lookup = AsyncMock(wraps=publisher_trust.installed_by_publisher)
+    monkeypatch.setattr(publisher_trust, "installed_by_publisher", lookup)
+    response = await post(client, user, keys["print"])
+    assert response.status_code == (200 if existing else 201)
+    result = response.json()
+    assert {k: result[k] for k in ("publisher", "fingerprint", "source")} == {
+        "publisher": "bob",
+        "fingerprint": keys["print"],
+        "source": "app",
+    }
+    if manage:
+        lookup.assert_awaited_once()
+        assert result["extensions"] == [
+            {"key": CODE_KEY, "name": "Private disabled install", "version": "1.0.0"}
+        ]
+        assert result["trusted_by"] == ("Other grantor" if existing else user.display_name)
+        assert result["trusted_at"]
+    else:
+        lookup.assert_not_called()
+        assert result["extensions"] == []
+        assert result["trusted_by"] is None and result["trusted_at"] is None
+
+
+@pytest.mark.parametrize(
+    "fingerprint",
+    ["private audit text", "0000 " * 15 + "0000", "AAAA " * 15 + "AAAA", "0000 " * 15 + "0000\n"],
+)
+async def test_refusal_audit_accepts_only_canonical_fingerprints(
+    client, db, keys, server, fingerprint
+):
+    admin = await make_admin(db)
+    publish_code(server, keys)
+    assert refusal(await post(client, admin, fingerprint)) == (409, "fingerprint_mismatch")
+    (row,) = await _audit_rows(db, "admin.extension.publisher.trusted")
+    expected = {"refusal": "fingerprint_mismatch"}
+    if fingerprint == "0000 " * 15 + "0000":
+        expected["fingerprint"] = fingerprint
+    assert row.outcome == "failure"
+    assert row.details == {"context": expected}

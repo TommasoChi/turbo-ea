@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import re
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 
@@ -60,7 +61,7 @@ async def list_publishers(db: AsyncSession) -> TrustedPublishersOut:
 
 
 async def grant(
-    db: AsyncSession, user: User, payload: TrustPublisherIn
+    db: AsyncSession, user: User, payload: TrustPublisherIn, *, can_manage: bool = False
 ) -> tuple[TrustedPublisherOut, bool]:
     await db.commit()
     async with _mutation_lock:
@@ -73,6 +74,9 @@ async def grant(
             )
         except community_catalog.CommunityError as exc:
             if exc.code in _TRUST_TAMPER_CODES:
+                context = {"refusal": exc.code}
+                if re.fullmatch(r"[0-9a-f]{4}(?: [0-9a-f]{4}){15}", payload.fingerprint):
+                    context["fingerprint"] = payload.fingerprint
                 await audit_log.record(
                     db,
                     action="admin.extension.publisher.trusted",
@@ -81,7 +85,7 @@ async def grant(
                     actor=user,
                     # The entry asked for: a refusal does not always know the publisher.
                     target=("extension", payload.key, payload.key),
-                    context={"refusal": exc.code, "fingerprint": payload.fingerprint},
+                    context=context,
                 )
                 await db.commit()
             raise
@@ -114,6 +118,10 @@ async def grant(
                 except Exception:
                     logger.error("Publisher trust failure audit could not be committed")
                 raise
+    if not can_manage:
+        return TrustedPublisherOut(
+            publisher=publisher, fingerprint=payload.fingerprint, source=result.trust.source
+        ), result.created
     installed = await publisher_trust.installed_by_publisher(db)
     return TrustedPublisherOut(**result.trust.as_item(installed.get(publisher, []))), result.created
 

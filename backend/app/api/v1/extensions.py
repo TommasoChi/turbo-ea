@@ -1447,8 +1447,9 @@ async def trust_community_publisher(
     key changes nothing and answers 200.
     """
     await PermissionService.require_permission(db, user, "admin.trust_extension_publishers")
+    can_manage = await PermissionService.has_app_permission(db, user, "admin.manage_extensions")
     try:
-        publisher, created = await publisher_actions.grant(db, user, payload)
+        publisher, created = await publisher_actions.grant(db, user, payload, can_manage=can_manage)
     except community_catalog.CommunityError as exc:
         raise _community_refused(exc) from exc
     if not created:
