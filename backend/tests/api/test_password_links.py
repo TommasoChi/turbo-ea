@@ -103,6 +103,35 @@ async def test_invalid_setup_link_rejected_on_validation_and_redemption(client, 
 
 
 @pytest.mark.parametrize("kind", ["setup", "reset"])
+async def test_sso_account_rejects_existing_password_links(client, db, kind):
+    from app.core.password_links import generate_setup_token
+
+    user = await create_user(db, role="member")
+    user.auth_provider = "sso"
+    previous_hash = user.password_hash
+    token = generate_setup_token() if kind == "setup" else "reset-token"
+    digest = sha256(token.encode()).hexdigest()
+    if kind == "setup":
+        user.password_setup_token = digest
+    else:
+        user.password_reset_token = digest
+        user.password_reset_expires_at = datetime.now(UTC) + timedelta(hours=1)
+    await db.commit()
+
+    action = "set-password" if kind == "setup" else "reset-password"
+    for path in (f"validate-{kind}-token", action):
+        resp = await client.post(
+            f"/api/v1/auth/{path}", json={"token": token, "password": "NewSecret123"}
+        )
+        assert resp.status_code == 404
+        assert resp.json() == {"detail": f"Invalid or expired {kind} token"}
+        assert "set-cookie" not in resp.headers
+    await db.refresh(user)
+    assert user.password_hash == previous_hash
+    assert user.last_login is None
+
+
+@pytest.mark.parametrize("kind", ["setup", "reset"])
 async def test_only_one_concurrent_redeemer_succeeds(test_engine, monkeypatch, kind):
     """Two independent transactions start together, without sleeps or a shared session."""
     import asyncio

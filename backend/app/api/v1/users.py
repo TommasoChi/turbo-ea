@@ -383,7 +383,12 @@ async def resend_invitation_by_invitation(
     sso_cfg = await get_sso_config(db)
     sso_enabled = sso_cfg.get("enabled", False)
     setup_token = None
-    if matching_user and matching_user.password_setup_token and not sso_enabled:
+    if (
+        matching_user
+        and matching_user.auth_provider == "local"
+        and matching_user.password_setup_token
+        and not sso_enabled
+    ):
         setup_token = password_links.rotate_setup_token(matching_user)
     await db.commit()
     title, message, link = _build_invite_email(
@@ -1082,8 +1087,11 @@ async def update_user(
         raise HTTPException(403, "Admin only or own profile")
 
     target = select(User).where(User.id == path_uuid_or_404(user_id))
-    if is_admin and {"role", "is_active"} & body.model_fields_set:
+    changes_access = is_admin and bool({"role", "is_active"} & body.model_fields_set)
+    if changes_access:
         await _lock_account_changes(db, current_user)
+    # Refresh the row under lock so a concurrent password link cannot survive this edit.
+    if changes_access or {"email", "auth_provider", "password"} & body.model_fields_set:
         target = target.with_for_update(key_share=True).execution_options(populate_existing=True)
     result = await db.execute(target)
     u = result.scalar_one_or_none()
@@ -1182,19 +1190,13 @@ async def update_user(
         if u.auth_provider == "sso":
             raise HTTPException(400, "Cannot set password for SSO users")
         u.password_hash = hash_password(data.pop("password"))
-        # Setting a password from the admin side invalidates the one-time
-        # setup link (so the legacy email link can no longer overwrite the
-        # admin-chosen password). The matching SsoInvitation row is NOT
-        # deleted here: the *user* hasn't accepted yet — admin merely set
-        # their credentials on their behalf. The invitation stays on the
-        # Pending list so admin can still resend it, and disappears once
-        # the user signs in for the first time (#539).
-        u.password_setup_token = None
-        u.password_reset_token = None
-        u.password_reset_expires_at = None
 
     for field, value in data.items():
         setattr(u, field, value)
+
+    if sets_password or u.email != before["email"] or u.auth_provider != before["auth_provider"]:
+        # Updating credentials does not mean the user accepted their invitation (#539).
+        password_links.invalidate(u)
 
     if "is_active" in data:
         await rescore_stakeholder_users(db, [u.id])

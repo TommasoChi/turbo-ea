@@ -18,7 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Security
 
-- Invitation and password reset links use single-use tokens outside the query string. Reissue outstanding links in the old format.
+- Invitation and password reset links use single-use tokens outside the query string. Changing the email address or sign-in provider invalidates existing links. Reissue outstanding links in the old format.
 - Sign-in now protects private settings and card logos. SSO-protected diagrams and portals reveal their names only after sign-in.
 
 ## [2.253.0] - 2026-12-23

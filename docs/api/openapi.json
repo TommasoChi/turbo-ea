@@ -40173,7 +40173,7 @@
     },
     "/api/v1/auth/forgot-password": {
       "post": {
-        "description": "Initiate a password reset \u2014 or first-time password setup \u2014 for a local account.\n\nAnti-enumeration: always returns `{\"ok\": True}` regardless of whether the\nemail matches a user. An email is only sent for an active local account when\nSMTP is configured, and its shape depends on the account's state:\n\n- The account already has a password \u2192 a one-hour **reset** link.\n- The local account has no password \u2192 a new 24-hour **set-password** link.\n\nSSO-only accounts (no password, marked `auth_provider=\"sso\"`) get nothing.",
+        "description": "Initiate a password reset \u2014 or first-time password setup \u2014 for a local account.\n\nAnti-enumeration: always returns `{\"ok\": True}` regardless of whether the\nemail matches a user. An email is only sent for an active local account when\nSMTP is configured, and its shape depends on the account's state:\n\n- The account already has a password \u2192 a one-hour **reset** link.\n- The local account has no password \u2192 a new 24-hour **set-password** link.\n\nSSO accounts get no password link, even if a previous local password remains.",
         "operationId": "forgot_password_api_v1_auth_forgot_password_post",
         "requestBody": {
           "content": {
@@ -72044,6 +72044,9 @@
               }
             },
             "description": "Authentication required"
+          },
+          "409": {
+            "description": "The rescue address belongs to a non-local account"
           },
           "422": {
             "content": {

@@ -623,6 +623,40 @@ class TestCreateUserDefaultRole:
 
 
 class TestUpdateUser:
+    @pytest.mark.parametrize(
+        ("provider", "patch", "revoked"),
+        [
+            ("local", {"email": "new@test.com"}, True),
+            ("local", {"auth_provider": "sso"}, True),
+            ("sso", {"auth_provider": "local"}, True),
+            ("local", {"email": "member@test.com", "auth_provider": "local"}, False),
+            ("local", {"display_name": "Updated"}, False),
+            ("local", {"password": "NewSecret123"}, True),
+        ],
+    )
+    async def test_password_links_follow_identity_changes(
+        self, client, db, users_env, provider, patch, revoked
+    ):
+        from tests.conftest import write_behind_session
+
+        user = users_env["member"]
+        user.auth_provider = provider
+        await db.flush()
+        # Another request issued links after this session loaded the account.
+        links = {
+            "password_setup_token": "setup-digest",
+            "password_reset_token": "reset-digest",
+            "password_reset_expires_at": datetime.now(UTC) + timedelta(hours=1),
+        }
+        await write_behind_session(db, user, **links)
+        resp = await client.patch(
+            f"/api/v1/users/{user.id}", json=patch, headers=auth_headers(users_env["admin"])
+        )
+        assert resp.status_code == 200
+        await db.refresh(user)
+        for field, value in links.items():
+            assert getattr(user, field) == (None if revoked else value)
+
     async def test_admin_can_update_user(self, client, db, users_env):
         admin = users_env["admin"]
         member = users_env["member"]

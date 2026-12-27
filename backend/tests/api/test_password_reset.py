@@ -128,14 +128,15 @@ class TestForgotPassword:
         subject = mock_send.await_args.args[1]
         assert "Reset" in subject
 
-    async def test_sso_only_user_no_token_no_email(self, client, db):
-        """SSO-only accounts (password_hash is None) get nothing — but still 200."""
+    @pytest.mark.parametrize("old_hash", [None, "legacy-hash"])
+    async def test_sso_only_user_no_token_no_email(self, client, db, old_hash):
+        """A previous local password must not enable SSO password recovery."""
         from app.models.user import User as UserModel
 
         sso_user = UserModel(
             email="sso@test.com",
             display_name="SSO Only",
-            password_hash=None,
+            password_hash=old_hash,
             role="member",
             is_active=True,
             auth_provider="sso",
@@ -158,6 +159,7 @@ class TestForgotPassword:
         assert resp.json() == {"ok": True}
 
         await db.refresh(sso_user)
+        assert sso_user.password_setup_token is None
         assert sso_user.password_reset_token is None
         assert sso_user.password_reset_expires_at is None
         mock_send.assert_not_awaited()

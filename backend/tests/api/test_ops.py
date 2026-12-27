@@ -180,6 +180,38 @@ async def test_rescue_access_lifecycle(client, db, monkeypatch):
     assert rescue.is_active is False
 
 
+async def test_rescue_refresh_rejects_non_local_account(client, db, monkeypatch):
+    from app.api.v1.ops import rescue_email_for
+
+    private, public_b64 = make_keypair()
+    monkeypatch.setattr(settings, "OPS_PUBLIC_KEY", public_b64)
+    request_id = uuid.uuid4().hex
+    user = await create_user(db, email=rescue_email_for(request_id), role="viewer")
+    user.auth_provider = "sso"
+    user.is_active = False
+    await db.commit()
+    body = json.dumps(
+        {
+            "request_id": request_id,
+            "operator_email": "operator@example.com",
+            "operator_name": "Operator",
+            "reason": "Renew support session",
+            "expires_at": (datetime.now(UTC) + timedelta(hours=1)).isoformat(),
+        }
+    ).encode()
+    path = "/api/v1/ops/rescue-access"
+    response = await client.post(
+        path, content=body, headers=ops_headers(private, "POST", path, body)
+    )
+    assert response.status_code == 409
+    assert "setup_path" not in response.json()
+    await db.refresh(user)
+    assert not user.is_active
+    assert user.role == "viewer"
+    assert user.password_setup_token is None
+    assert user.access_expires_at is None
+
+
 async def test_rescue_refresh_and_revoke_update_required_role_quality(client, db, monkeypatch):
     from app.api.v1.ops import rescue_email_for
     from app.models.stakeholder import Stakeholder

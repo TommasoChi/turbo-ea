@@ -15,7 +15,7 @@ from __future__ import annotations
 import logging
 from datetime import UTC, datetime
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
@@ -110,7 +110,10 @@ def _operator_label(name: str | None, email: str) -> str:
     return f"{name} <{email}>" if name else email
 
 
-@router.post("/rescue-access")
+@router.post(
+    "/rescue-access",
+    responses={409: {"description": "The rescue address belongs to a non-local account"}},
+)
 async def create_rescue_access(body: RescueAccessRequest, db: AsyncSession = Depends(get_db)):
     """Create (or refresh) a time-boxed admin account for a control-plane operator.
 
@@ -128,6 +131,9 @@ async def create_rescue_access(body: RescueAccessRequest, db: AsyncSession = Dep
             .execution_options(populate_existing=True)
         )
     ).scalar_one_or_none()
+
+    if existing and existing.auth_provider != "local":
+        raise HTTPException(409, "The rescue address belongs to a non-local account")
 
     token = generate_setup_token()
     if existing:

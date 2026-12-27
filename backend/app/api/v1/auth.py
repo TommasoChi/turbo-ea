@@ -1268,11 +1268,7 @@ async def set_password(
         )
 
     user.password_hash = hash_password(body.password)
-    user.password_setup_token = None
-    user.password_reset_token = None
-    user.password_reset_expires_at = None
-    if user.auth_provider != "sso":
-        user.auth_provider = "local"
+    password_links.invalidate(user)
     # The user has now accepted the invite (set-password effectively logs them
     # in by returning a token). Mark last_login so they no longer count as
     # «pending» in the admin invitations list, and drop the SsoInvitation
@@ -1432,7 +1428,7 @@ async def forgot_password(
     - The account already has a password → a one-hour **reset** link.
     - The local account has no password → a new 24-hour **set-password** link.
 
-    SSO-only accounts (no password, marked `auth_provider="sso"`) get nothing.
+    SSO accounts get no password link, even if a previous local password remains.
     """
     raw_email = body.email
     user: User | None = None
@@ -1447,16 +1443,20 @@ async def forgot_password(
         user = result.scalar_one_or_none()
 
     email_sent = False
-    base_url = email_service.resolve_app_base_url()
-    if user is not None and user.is_active and email_service._is_configured() and not base_url:
-        logger.warning(
-            "Password email not sent: set the application base URL in the email settings"
-        )
-    if user is not None and user.is_active and email_service._is_configured() and base_url:
+    if (
+        user is not None
+        and user.auth_provider == "local"
+        and user.is_active
+        and email_service._is_configured()
+    ):
         message: tuple[str, str, str] | None = None
+        base_url = email_service.resolve_app_base_url()
         app_title = email_service._get_app_title()
-
-        if user.password_hash is not None:
+        if not base_url:
+            logger.warning(
+                "Password email not sent: set the application base URL in the email settings"
+            )
+        elif user.password_hash is not None:
             # Existing local password → reset flow.
             token = secrets.token_urlsafe(32)
             user.password_setup_token = None
@@ -1467,7 +1467,7 @@ async def forgot_password(
             reset_url = f"{base_url}/auth/reset-password#token={token}"
             body_html, body_text = _build_reset_email_body(user.display_name, app_title, reset_url)
             message = (f"[{app_title}] Reset your password", body_html, body_text)
-        elif user.auth_provider != "sso":
+        else:
             token = password_links.rotate_setup_token(user)
             user.password_reset_token = None
             user.password_reset_expires_at = None
@@ -1476,7 +1476,6 @@ async def forgot_password(
             setup_url = f"{base_url}/auth/set-password#token={token}"
             body_html, body_text = _build_setup_email_body(user.display_name, app_title, setup_url)
             message = (f"[{app_title}] Set your password", body_html, body_text)
-        # else: SSO-only account — nothing to reset. Stay silent (anti-enumeration).
 
         if message is not None:
             subject, body_html, body_text = message
@@ -1508,10 +1507,7 @@ async def validate_reset_token(body: PasswordLinkRequest, db: AsyncSession = Dep
     """Check whether a password-reset token is valid and unexpired."""
     if not body.token:
         raise HTTPException(404, "Invalid or expired reset token")
-    result = await db.execute(
-        select(User).where(User.password_reset_token == token_digest(body.token))
-    )
-    user = result.scalar_one_or_none()
+    user = await password_links.reset_account(db, body.token)
     if not user or not user.password_reset_expires_at:
         raise HTTPException(404, "Invalid or expired reset token")
     if user.password_reset_expires_at <= datetime.now(UTC):
@@ -1548,13 +1544,7 @@ async def reset_password(
             details={"reason": "invalid_token"},
         )
 
-    result = await db.execute(
-        select(User)
-        .where(User.password_reset_token == token_digest(body.token))
-        .with_for_update()
-        .execution_options(populate_existing=True)
-    )
-    user = result.scalar_one_or_none()
+    user = await password_links.reset_account(db, body.token, redeem=True)
     if not user or not user.password_reset_expires_at:
         await _fail(
             db,
@@ -1575,9 +1565,7 @@ async def reset_password(
         )
 
     user.password_hash = hash_password(body.password)
-    user.password_setup_token = None
-    user.password_reset_token = None
-    user.password_reset_expires_at = None
+    password_links.invalidate(user)
     # A successful reset clears any account lockout — the user proved
     # control of their inbox.
     user.failed_login_attempts = 0
