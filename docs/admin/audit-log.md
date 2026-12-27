@@ -164,6 +164,8 @@ A save that changes nothing is not recorded, and neither is a user editing their
 | **Architecture decisions** | `admin.adr.recorded` | A decision taken outside Turbo EA [recorded as decided](../guide/grc.md#recording-a-past-decision) without signatures, with its decided-on and effective-from dates and its decision makers |
 | **Operator access** | `admin.ops.rescue_access.granted`, `.revoked` | Rescue access granted or revoked through the [operations API](ops-api.md), recorded alongside the existing `ops.*` events |
 
+For a publisher grant, the server records a successful `admin.extension.publisher.trusted` decision before it saves the key. If saving fails, look for a second entry for the same publisher with the outcome `failure` and reason `persistence_failed`. Check **Extensions → Installed → Trusted publishers** to see which keys are active.
+
 ### Data exports
 
 Every time data leaves the instance in bulk, an `access` entry records who took it, how much and in which form. The entry is written before the file is sent, so an export whose download was never finished is still on the record.

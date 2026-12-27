@@ -291,7 +291,7 @@ When the store publishes a newer version of an installed extension, the Installe
 
 Confirm the selection to update one package at a time. Each update uses the usual signature and preview checks. Downgrades and missing licences are skipped. A failed preview row fails that update. After a known failure the queue continues. **Stop** or leaving the page lets the current item finish and prevents the next one from starting.
 
-If an installation outcome is uncertain, the queue stops. Closing the summary keeps updates blocked on the open page until the server confirms the result. Review failures, skipped items and restart requirements before starting another run.
+If an installation outcome is uncertain, the queue stops. Updates and manual installations stay blocked until the server confirms the result. If you close the summary, leave the page or reload it in the same browser tab, the page resumes checking the installation ID without resubmitting the update. Review failures, skipped items and restart requirements before starting another run.
 
 When the update lands, everyone who can use the extension gets an **Extension Updated** notification in the bell, and can open the same release notes from it. A community data pack is the exception: its update sends no notification, and only administrators can read its release notes. It is on by default and never sent by email; each person can mute it under their notification preferences.
 
