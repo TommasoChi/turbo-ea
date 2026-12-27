@@ -215,10 +215,12 @@ async def update_saved_report(
     user: User = Depends(get_current_user),
 ):
     rid = parse_uuid(report_id, detail="Saved report not found")
+    # Locked so an overlapping PATCH sees a committed unshare before writing shares.
     result = await db.execute(
         select(SavedReport)
         .options(selectinload(SavedReport.shared_with_users))
         .where(SavedReport.id == rid)
+        .with_for_update()
     )
     report = result.scalar_one_or_none()
     if not report:

@@ -356,8 +356,12 @@ async def update_bookmark(
     await PermissionService.require_permission(db, user, "bookmarks.manage")
 
     bid = parse_uuid(bm_id, detail="Bookmark not found")
+    # Locked so an overlapping PATCH sees a committed unshare before writing shares.
     result = await db.execute(
-        select(Bookmark).options(selectinload(Bookmark.shared_with_users)).where(Bookmark.id == bid)
+        select(Bookmark)
+        .options(selectinload(Bookmark.shared_with_users))
+        .where(Bookmark.id == bid)
+        .with_for_update()
     )
     bm = result.scalar_one_or_none()
     if not bm:
