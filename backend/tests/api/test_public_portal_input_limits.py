@@ -115,6 +115,10 @@ async def test_card_logo_and_process_flow_accept_urn_but_hide_longer_ids(client,
     )
     await db.flush()
 
+    logo = f"{PUBLIC}/{portal.slug}/cards/{{}}/logo"
+    assert (await client.get(logo.format(f"%20{card.id}%20"))).status_code == 200
+    assert (await client.get(logo.format(f"%20{card.id.urn}"))).status_code == 404
+
     for route, uid, detail in (
         (f"{portal.slug}/cards/{{}}/logo", card.id, "Not found"),
         ("bpm/bpm/processes/{}/flow", process.id, "Process not found"),

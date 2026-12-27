@@ -43,6 +43,7 @@ from app.services import (
     card_type_categories,
     custom_locale_store,
     directory_roles,
+    email_service,
     lifecycle_phase_help,
     notification_service,
     organization_cone_settings,
@@ -544,8 +545,6 @@ async def get_bootstrap(
         db, lifecycle_phase_help.read_phase_help(general)
     )
 
-    branding = _login_page_settings(row)
-
     return {
         "currency": general.get("currency", DEFAULT_CURRENCY),
         "date_format": general.get("dateFormat", DEFAULT_DATE_FORMAT),
@@ -582,9 +581,7 @@ async def get_bootstrap(
         "card_type_categories": [
             card_type_categories.serialize(c) for c in card_type_category_rows
         ],
-        **branding,
-        # Both names represent the configured delivery method, including non-SMTP providers.
-        "email_configured": branding["smtp_configured"],
+        **_login_page_settings(row),
     }
 
 
@@ -885,9 +882,12 @@ def _read_login_branding(general: dict) -> dict:
 
 
 def _login_page_settings(row: AppSettings | None) -> dict:
+    configured = _email_configured((row.email_settings if row else None) or {})
     return {
         **_read_login_branding((row.general_settings if row else None) or {}),
-        "smtp_configured": _email_configured((row.email_settings if row else None) or {}),
+        "email_configured": configured,
+        # The login page uses this legacy flag for password recovery, including after logout.
+        "smtp_configured": configured and email_service.resolve_app_base_url() is not None,
     }
 
 

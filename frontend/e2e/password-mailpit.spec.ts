@@ -169,8 +169,19 @@ test("Mailpit delivers single-use invitations and password resets", async ({
   try {
     const before = await readBaseUrl(admin);
     expect(before === "" || before === origin, "Unexpected application URL").toBe(true);
-    restore = before === "";
-    if (restore) await setBaseUrl(admin, origin);
+    const recoveryLink = page.getByRole("link", { name: t("auth:login.forgotPassword") });
+    if (before === "") {
+      const [branding] = await Promise.all([
+        page.waitForResponse("/api/v1/settings/login-branding"),
+        gotoApp(page, "/"),
+      ]);
+      expect(branding.status()).toBe(200);
+      expect((await branding.json()).smtp_configured).toBe(false);
+      await expect(page.getByRole("button", { name: t("auth:login.submitLogin") })).toBeVisible();
+      await expect(recoveryLink).toHaveCount(0);
+      restore = true;
+      await setBaseUrl(admin, origin);
+    }
     const created = await admin.post("/api/v1/users", {
       data: {
         email,
@@ -187,7 +198,9 @@ test("Mailpit delivers single-use invitations and password resets", async ({
     expect(user.email_sent).toBe(true);
     await redeem(page, "set", await deliveredLink(inbox, email, "set"), first);
 
-    await gotoApp(page, "/auth/forgot-password");
+    await gotoApp(page, "/");
+    await recoveryLink.click();
+    await expect(page).toHaveURL("/auth/forgot-password");
     await page.getByLabel(t("auth:forgotPassword.email")).fill(email);
     await post(page, "forgot-password", () =>
       page.getByRole("button", { name: t("auth:forgotPassword.submit") }).click(),

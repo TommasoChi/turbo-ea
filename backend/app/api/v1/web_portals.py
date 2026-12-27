@@ -31,7 +31,7 @@ from app.schemas.bpm_public import BpmPublicFlow, BpmPublicProcessMap
 from app.schemas.common import WebPortalCreate, WebPortalUpdate
 from app.schemas.ppm_public import PpmPublicPortfolio
 from app.schemas.string_limits import documented_length
-from app.schemas.uuid_path import UUIDPath
+from app.schemas.uuid_path import MAX_UUID_CHARS, UUIDPath
 from app.services import (
     audit_changes,
     audit_labels,
@@ -1105,7 +1105,6 @@ async def get_public_portal(
 # Document limits separately from parsing. A locked portal must answer 401 before
 # a parameter error, and a disabled board must still answer 404.
 _TYPE_KEY_CHARS = 100
-_UUID_CHARS = 45  # Includes the urn:uuid: prefix.
 _SEARCH_CHARS = 200
 _GROUP_BY_CHARS = len(ppm_portfolio.SUBTYPE_GROUP_PREFIX) + _TYPE_KEY_CHARS
 _MAX_TAG_IDS = 200
@@ -1199,15 +1198,14 @@ async def get_public_portal_relation_options(
     },
 )
 async def get_public_portal_card_logo(
-    card_id: Annotated[str, Path(json_schema_extra={"format": "uuid", "maxLength": _UUID_CHARS})],
+    card_id: UUIDPath,
     portal: WebPortal = Depends(require_portal_access),
     db: AsyncSession = Depends(get_db),
 ) -> Response:
     """Serve a logo only within the published card list of this public or SSO portal."""
-    card_uuid = _uuid_or_none(card_id) if len(card_id) <= _UUID_CHARS else None
-    if card_uuid is None:
+    if len(card_id) > MAX_UUID_CHARS:
         raise HTTPException(404, "Not found")
-    return await card_logo_access.portal_logo(db, portal, card_uuid)
+    return await card_logo_access.portal_logo(db, portal, path_uuid_or_404(card_id.strip()))
 
 
 _VisitorFilter = Annotated[str, documented_length(portal_card_filters.VISITOR_FILTERS_MAX_CHARS)]
@@ -1250,7 +1248,7 @@ async def get_public_portal_cards(
         None, description=f"Comma-separated tag IDs, at most {_MAX_TAG_IDS} values."
     ),
     related_type: _TypeKey | None = Query(None),
-    related_id: Annotated[str, documented_length(_UUID_CHARS)] | None = Query(None),
+    related_id: Annotated[str, documented_length(MAX_UUID_CHARS)] | None = Query(None),
     relation_filters: _VisitorFilter | None = Query(None),
     attr_filters: _VisitorFilter | None = Query(None),
     page: int = Query(1, ge=1, le=MAX_PAGE),
@@ -1273,7 +1271,7 @@ async def get_public_portal_cards(
     _check_query_length("search", search, _SEARCH_CHARS)
     _check_query_length("subtype", subtype, _TYPE_KEY_CHARS)
     _check_query_length("related_type", related_type, _TYPE_KEY_CHARS)
-    _check_query_length("related_id", related_id, _UUID_CHARS)
+    _check_query_length("related_id", related_id, MAX_UUID_CHARS)
     _check_tag_ids(tag_ids)
 
     visibility = await portal_visibility.load_portal_visibility(
@@ -1628,7 +1626,7 @@ async def get_public_portal_process_map(
 @limiter.limit("120/minute")
 async def get_public_portal_process_flow(
     slug: str,
-    process_id: Annotated[str, Path(json_schema_extra={"maxLength": _UUID_CHARS})],
+    process_id: Annotated[str, Path(json_schema_extra={"maxLength": MAX_UUID_CHARS})],
     request: Request,
     portal: WebPortal = Depends(require_portal_access),
     db: AsyncSession = Depends(get_db),
@@ -1653,7 +1651,7 @@ async def get_public_portal_process_flow(
     """
     await _require_navigator_portal(portal, db)
 
-    if len(process_id) > _UUID_CHARS:
+    if len(process_id) > MAX_UUID_CHARS:
         raise HTTPException(404, "Process not found")
     try:
         pid = uuid.UUID(process_id)

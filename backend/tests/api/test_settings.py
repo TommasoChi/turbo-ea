@@ -1087,6 +1087,7 @@ class TestLoginBrandingSettings:
 
         monkeypatch.setattr(settings, "EMAIL_METHOD", "smtp_basic")
         monkeypatch.setattr(settings, "SMTP_HOST", "")
+        monkeypatch.setattr(settings, "_app_base_url", "https://ea.test")
         headers = auth_headers(settings_env[role]) if role else {}
         resp = await client.get("/api/v1/settings/login-branding", headers=headers)
         assert resp.status_code == 200
@@ -1098,13 +1099,18 @@ class TestLoginBrandingSettings:
             "smtp_configured": False,
         }
 
+    @pytest.mark.parametrize(
+        ("base_url", "recovery"),
+        [("https://ea.test", True), ("", False), ("https://ea.test:invalid", False)],
+    )
     async def test_patch_updates_public_branding_and_bootstrap(
-        self, client, db, settings_env, monkeypatch
+        self, client, db, settings_env, monkeypatch, base_url, recovery
     ):
         from app.config import settings
         from app.models.app_settings import AppSettings
 
         monkeypatch.setattr(settings, "SMTP_HOST", "")
+        monkeypatch.setattr(settings, "_app_base_url", base_url)
         db.add(
             AppSettings(
                 id="default",
@@ -1134,7 +1140,7 @@ class TestLoginBrandingSettings:
 
         public = await client.get("/api/v1/settings/login-branding")
         assert public.status_code == 200
-        assert public.json() == {**expected, "smtp_configured": True}
+        assert public.json() == {**expected, "smtp_configured": recovery}
 
         boot = await client.get(
             "/api/v1/settings/bootstrap", headers=auth_headers(settings_env["viewer"])
@@ -1147,9 +1153,11 @@ class TestLoginBrandingSettings:
 
     @pytest.mark.parametrize("overlong", ["login_tagline", "login_help_text", "login_help_link"])
     async def test_only_public_branding_blanks_the_overlong_field(
-        self, client, db, settings_env, overlong
+        self, client, db, settings_env, overlong, monkeypatch
     ):
         from app.models.app_settings import AppSettings
+
+        monkeypatch.setattr("app.config.settings._app_base_url", "https://ea.test")
 
         # The other strings sit exactly at their limits and must survive unchanged.
         original = {

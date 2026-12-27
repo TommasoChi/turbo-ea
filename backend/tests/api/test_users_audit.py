@@ -360,10 +360,17 @@ class TestInvitations:
         [row] = await _committed(db)
         assert row.details == {"context": {"role": "retired"}}
 
-    async def test_resend_invitation_records_and_commits(self, client, db, env, monkeypatch):
+    @pytest.mark.parametrize("with_user", [True, False])
+    async def test_resend_invitation_records_and_commits(
+        self, client, db, env, monkeypatch, with_user
+    ):
         import app.services.email_service as email_service
 
+        if with_user:
+            await create_user(db, email="invitee@test.com", role="viewer")
+
         async def _sent(**kwargs):
+            assert not db.in_transaction()
             return True
 
         monkeypatch.setattr(email_service.settings, "_app_base_url", "https://ea.test")

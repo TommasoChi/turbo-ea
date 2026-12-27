@@ -385,7 +385,7 @@ async def resend_invitation_by_invitation(
     if matching_user and matching_user.password_setup_token and not sso_enabled:
         setup_token = generate_setup_token()
         matching_user.password_setup_token = token_digest(setup_token)
-        await db.commit()
+    await db.commit()
     title, message, link = _build_invite_email(
         app_title=email_service._get_app_title(),
         setup_token=setup_token,
@@ -993,7 +993,6 @@ async def create_user(
         },
     )
     await db.commit()
-    await db.refresh(u)
 
     # Send invitation email if requested. The user has already been
     # committed above, so we don't roll back on email failure — instead

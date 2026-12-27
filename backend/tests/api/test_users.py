@@ -1161,7 +1161,11 @@ class TestUpdateUser:
         from app.models.sso_invitation import SsoInvitation
         from app.models.user import User
 
-        send = AsyncMock(return_value=True)
+        async def send_invite(**kwargs):
+            assert not db.in_transaction()
+            return True
+
+        send = AsyncMock(side_effect=send_invite)
         monkeypatch.setattr("app.config.settings._app_base_url", "https://ea.test/")
         monkeypatch.setattr("app.services.email_service.send_notification_email", send)
         admin = users_env["admin"]
@@ -1177,12 +1181,15 @@ class TestUpdateUser:
             headers=auth_headers(admin),
         )
         assert resp.status_code == 201, resp.text
+        assert resp.json()["email_sent"] is True
 
         user_q = await db.execute(select(User).where(User.email == "local-pending@test.com"))
         u = user_q.scalar_one()
         assert u.auth_provider == "local"
         assert u.password_hash is None
         assert u.password_setup_token is not None
+        assert resp.json()["created_at"] == u.created_at.isoformat()
+        assert resp.json()["pending_setup"] is True
         assert send.await_args.kwargs["base_url"] == "https://ea.test"
         first = send.await_args.kwargs["link"].split("#token=")[1]
         assert u.password_setup_token == sha256(first.encode()).hexdigest()
