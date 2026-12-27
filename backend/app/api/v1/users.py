@@ -34,6 +34,7 @@ from app.services import (
     custom_locale_store,
     directory_roles,
     email_service,
+    password_links,
     proxy_auth_service,
     stakeholder_service,
 )
@@ -383,8 +384,7 @@ async def resend_invitation_by_invitation(
     sso_enabled = sso_cfg.get("enabled", False)
     setup_token = None
     if matching_user and matching_user.password_setup_token and not sso_enabled:
-        setup_token = generate_setup_token()
-        matching_user.password_setup_token = token_digest(setup_token)
+        setup_token = password_links.rotate_setup_token(matching_user)
     await db.commit()
     title, message, link = _build_invite_email(
         app_title=email_service._get_app_title(),

@@ -10,7 +10,7 @@ Only GitHub Actions uses Vite preview with a seeded backend on `:8000`.
 
 ```bash
 scripts/e2e/docker-e2e.sh up                       # build the five images, start the stack (about 5 to 10 minutes cold)
-scripts/e2e/docker-e2e.sh test                     # the five PPM specs and password-mailpit
+scripts/e2e/docker-e2e.sh test                     # the PPM set: initiative-card-page, ppm-overview, ppm-plan-budget, pml-financials, ppm-build-cost
 scripts/e2e/docker-e2e.sh test e2e/login.spec.ts   # any other args replace the default set
 scripts/e2e/docker-e2e.sh down                     # remove this branch's containers, volumes and images
 scripts/e2e/docker-e2e.sh all                      # up + test + down (down runs even if the tests fail)
@@ -34,7 +34,7 @@ Run the invitation and password reset flow on its own from the worktree:
 bash scripts/e2e/docker-e2e.sh all e2e/password-mailpit.spec.ts
 ```
 
-The default set also runs this spec. Compose starts a Mailpit container on the private network
+CI runs this test with the browser suite. The local default runs only the five PPM specs. Compose starts a Mailpit container on the private network
 of this checkout and branch. The backend sends to `mailpit:1025`. Playwright reads the messages
 for its unique synthetic recipient from `http://mailpit:8025` on that same network. Neither port
 is published on the host. No shared inbox, manual network connection or local SMTP configuration

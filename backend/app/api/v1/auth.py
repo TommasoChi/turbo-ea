@@ -12,7 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_user, get_optional_user
 from app.config import settings
-from app.core.password_links import generate_setup_token, setup_token_is_current, token_digest
+from app.core.password_links import token_digest
 from app.core.rate_limit import limiter
 from app.core.security import (
     create_access_token,
@@ -20,6 +20,7 @@ from app.core.security import (
     hash_password,
     verify_password,
 )
+from app.core.user_eligibility import session_block as _session_block
 from app.database import get_db
 from app.models.role import Role
 from app.models.sso_invitation import SsoInvitation
@@ -39,6 +40,7 @@ from app.services import (
     audit_log,
     directory_roles,
     email_service,
+    password_links,
     proxy_auth_service,
     sso_service,
 )
@@ -153,21 +155,6 @@ async def _fail(
     )
     await db.commit()
     raise HTTPException(status_code, detail)
-
-
-def _session_block(user: User) -> tuple[str, str] | None:
-    """Why ``user`` may not be handed a session: ``(reason, detail)``, or None.
-
-    The reason is the audit log's code; the detail is the 403 body. Shared by
-    ``_issue_session`` and the routes that record the refusal before calling it.
-    """
-    if not user.is_active:
-        return "inactive", "Account disabled"
-    expires = user.access_expires_at
-    now = datetime.now(UTC)
-    if expires is not None and expires < now:  # pragma: no mutate, <= differs only at that µs
-        return "expired", "Account access has expired"
-    return None
 
 
 MCP_TOKEN_NOT_EXCHANGEABLE = "A token of an MCP connection cannot be exchanged for a new session"  # noqa: S105 -- an error message
@@ -1241,23 +1228,10 @@ class SetPasswordRequest(BaseModel):
     password: str
 
 
-async def _setup_account(db: AsyncSession, token: str, *, redeem: bool = False) -> User | None:
-    if not setup_token_is_current(token):
-        return None
-    stmt = select(User).where(User.password_setup_token == token_digest(token))
-    if redeem:
-        # A concurrent redemption waits for the winner, then no longer matches the digest.
-        stmt = stmt.with_for_update().execution_options(populate_existing=True)
-    user = (await db.execute(stmt)).scalar_one_or_none()
-    if not user or _session_block(user) or not setup_token_is_current(token):
-        return None
-    return user
-
-
 @router.post("/validate-setup-token")
 async def validate_setup_token(body: PasswordLinkRequest, db: AsyncSession = Depends(get_db)):
     """Check a password setup link without consuming it."""
-    user = await _setup_account(db, body.token)
+    user = await password_links.setup_account(db, body.token)
     if not user:
         raise HTTPException(404, "Invalid or expired setup token")
     return {"email": user.email, "display_name": user.display_name}
@@ -1283,7 +1257,7 @@ async def set_password(
             "and at least one digit.",
         ) from exc
 
-    user = await _setup_account(db, body.token, redeem=True)
+    user = await password_links.setup_account(db, body.token, redeem=True)
     if not user:
         await _fail(
             db,
@@ -1494,8 +1468,7 @@ async def forgot_password(
             body_html, body_text = _build_reset_email_body(user.display_name, app_title, reset_url)
             message = (f"[{app_title}] Reset your password", body_html, body_text)
         elif user.auth_provider != "sso":
-            token = generate_setup_token()
-            user.password_setup_token = token_digest(token)
+            token = password_links.rotate_setup_token(user)
             user.password_reset_token = None
             user.password_reset_expires_at = None
             await db.commit()

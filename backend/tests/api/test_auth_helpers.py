@@ -154,7 +154,7 @@ def test_the_expiry_instant_itself_still_gets_a_session(monkeypatch):
         def now(cls, tz=None):
             return instant
 
-    monkeypatch.setattr(auth, "datetime", Frozen)
+    monkeypatch.setattr("app.core.user_eligibility.datetime", Frozen)
     assert auth._issue_session(request(), Response(), user(access_expires_at=instant)).access_token
 
 

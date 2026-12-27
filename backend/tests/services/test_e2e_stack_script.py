@@ -383,7 +383,7 @@ def test_mailpit_is_private_to_the_stack_and_pinned_to_the_same_image_in_ci():
         assert server["env"][key] == smtp[key]
 
 
-@pytest.mark.parametrize("specs", [(), ("e2e/example.spec.ts",)])
+@pytest.mark.parametrize("specs", [(), ("e2e/example.spec.ts",), ("e2e/password-mailpit.spec.ts",)])
 def test_test_discovers_running_stack_ports_and_uses_its_network(
     tmp_path: Path, specs: tuple[str, ...]
 ):
@@ -401,12 +401,15 @@ def test_test_discovers_running_stack_ports_and_uses_its_network(
     assert result.returncode == 0, result.stdout + result.stderr
     runs = [call for call in _calls(tmp_path) if call.startswith("run ")]
     assert len(runs) == 1
+    expected = specs or (
+        "e2e/initiative-card-page.spec.ts",
+        "e2e/ppm-overview.spec.ts",
+        "e2e/ppm-plan-budget.spec.ts",
+        "e2e/pml-financials.spec.ts",
+        "e2e/ppm-build-cost.spec.ts",
+    )
     args = _calls(tmp_path)[-1].split()
-    if specs:
-        assert args[-1] == specs[0]
-        assert "e2e/password-mailpit.spec.ts" not in args
-    else:
-        assert "e2e/password-mailpit.spec.ts" in args
+    assert tuple(args[args.index("_") + 1 :]) == expected
     assert f"--network {project}_default" in runs[0]
     assert f"E2E_PROJECT={project}" in runs[0]
     assert f"E2E_BASE_URL=http://{project}:8080" in runs[0]
