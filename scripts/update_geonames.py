@@ -39,7 +39,8 @@ def refresh(wheel: Path, target: Path, pin: Path) -> None:
     candidate = wheel.parent / "candidate.tsv.gz"
     generate(wheel.parent, candidate)
     old = gzip.decompress(target.read_bytes())
-    new = gzip.decompress(candidate.read_bytes())
+    candidate_bytes = candidate.read_bytes()
+    new = gzip.decompress(candidate_bytes)
     if old == new:
         print(f"GeoNames data unchanged in geonamescache {version}")
         return
@@ -53,7 +54,7 @@ def refresh(wheel: Path, target: Path, pin: Path) -> None:
                 f"Review GeoNames {label} before updating: {before} -> {after}"
             )
 
-    target.write_bytes(candidate.read_bytes())
+    target.write_bytes(candidate_bytes)
     pin.write_text(version + "\n", encoding="ascii")
 
 
