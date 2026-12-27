@@ -2414,6 +2414,35 @@ class TestSaveInventoryView:
 
     @pytest.mark.asyncio
     @pytest.mark.parametrize(
+        ("stored", "passed", "recipients", "removed"),
+        [
+            ("shared", "private", 2, 2),
+            ("shared", "public", 2, 2),
+            ("private", "", 2, 2),
+            ("shared", "private", 0, 0),
+            ("shared", "", 2, 0),
+            ("private", "shared", 2, 0),
+        ],
+    )
+    async def test_preview_says_how_many_recipients_an_update_removes(
+        self, fake_token, stored, passed, recipients, removed
+    ):
+        view = {
+            "id": "v-7",
+            "can_edit": True,
+            "visibility": stored,
+            "shared_with": [{"user_id": f"u{i}"} for i in range(recipients)],
+        }
+        backend = _ViewBackend(views=[{"id": "v-1"}, view])
+        out = await backend.run(name="Orgs", query=_VIEW_QUERY, view_id="v-7", visibility=passed)
+        warning = (
+            f" Saving removes the people the view is shared with ({removed}); "
+            "this tool cannot add them back."
+        )
+        assert out["note"].endswith(warning if removed else "to save the view.")
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
         ("views", "code"),
         [
             ([{"id": "v-1", "can_edit": True}], "view_not_found"),
