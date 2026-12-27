@@ -251,8 +251,11 @@ class TestReplace:
         r = await _post(client, env["admin"], env["card"], category=category)
         return r.json()["id"]
 
-    async def test_missing_attachment_404_detail(self, client, db, env):
-        r = await _put(client, env["admin"], uuid.uuid4())
+    @pytest.mark.parametrize(
+        "attachment_id", [uuid.UUID(int=0), "not-a-uuid"], ids=["missing", "malformed"]
+    )
+    async def test_missing_attachment_404_detail(self, client, db, env, attachment_id):
+        r = await _put(client, env["admin"], attachment_id)
         assert (r.status_code, r.json()["detail"]) == (404, "File attachment not found")
 
     async def test_forbidden_detail(self, client, db, env):
