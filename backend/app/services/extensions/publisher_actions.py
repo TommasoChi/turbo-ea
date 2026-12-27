@@ -49,11 +49,12 @@ async def _undone_unless_logged(undo: Callable[[], None]) -> AsyncIterator[None]
 
 async def list_publishers(db: AsyncSession) -> TrustedPublishersOut:
     installed = await publisher_trust.installed_by_publisher(db)
+    await db.commit()
+    publishers = await asyncio.to_thread(publisher_trust.trusted)
     return TrustedPublishersOut(
         in_app_trust=settings.EXTENSION_IN_APP_PUBLISHER_TRUST,
         items=[
-            TrustedPublisherOut(**t.as_item(installed.get(t.publisher, [])))
-            for t in publisher_trust.trusted()
+            TrustedPublisherOut(**t.as_item(installed.get(t.publisher, []))) for t in publishers
         ],
     )
 
@@ -64,7 +65,7 @@ async def grant(
     await db.commit()
     async with _mutation_lock:
         try:
-            result = await publisher_trust.trust(
+            result = await publisher_trust.prepare_trust(
                 settings.EXTENSION_COMMUNITY_URL,
                 payload.key,
                 payload.fingerprint,
@@ -86,7 +87,7 @@ async def grant(
             raise
         publisher = result.trust.publisher
         if result.created:
-            async with _undone_unless_logged(lambda: publisher_trust.undo_trust(result)):
+            try:
                 await audit_log.record(
                     db,
                     action="admin.extension.publisher.trusted",
@@ -100,8 +101,43 @@ async def grant(
                     },
                 )
                 await db.commit()
+            except BaseException:
+                logger.exception("Not publishing a publisher trust change: it could not be logged")
+                raise
+            try:
+                result = await publisher_trust.publish_trust(result)
+            except BaseException:
+                try:
+                    await publisher_trust._finish(
+                        asyncio.create_task(_record_publication_failure(db, user, result))
+                    )
+                except Exception:
+                    logger.error("Publisher trust failure audit could not be committed")
+                raise
     installed = await publisher_trust.installed_by_publisher(db)
     return TrustedPublisherOut(**result.trust.as_item(installed.get(publisher, []))), result.created
+
+
+async def _record_publication_failure(
+    db: AsyncSession, user: User, result: publisher_trust.TrustResult
+) -> None:
+    try:
+        await publisher_trust.compensate(lambda: publisher_trust.undo_trust(result))
+    except Exception:
+        logger.error("Publisher trust compensation failed")
+    await audit_log.record(
+        db,
+        action="admin.extension.publisher.trusted",
+        category="admin",
+        outcome="failure",
+        actor=user,
+        target=("publisher", result.trust.publisher, result.trust.publisher),
+        context={
+            "refusal": "persistence_failed",
+            "fingerprint": community_catalog.fingerprint(result.trust.key),
+        },
+    )
+    await db.commit()
 
 
 async def remove(db: AsyncSession, user: User, publisher: str) -> None:

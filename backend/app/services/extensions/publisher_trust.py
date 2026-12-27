@@ -16,9 +16,10 @@ are narrow:
   at every start and with every write): one hidden by a server entry for the
   same publisher, or whose key another signer holds, would otherwise be trusted
   again, unseen, once that entry goes.
-* **No change stands unlogged.** The caller records it in the Security log and
-  calls :func:`undo_trust` / :func:`undo_untrust` when that fails; a cancelled
-  request's change is taken back here.
+* **No grant counts before its audit is durable.** The caller prepares it, records
+  it in the Security log, then publishes it. Failed writes and removals are
+  compensated through :func:`undo_trust` / :func:`undo_untrust`, including
+  cancelled requests.
 
 The records live in ``extension_trust_store``; ``extension_signing`` decides
 which of them count. No database session is held while the index is downloaded
@@ -33,7 +34,7 @@ import threading
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from typing import Any, TypeVar
+from typing import Any
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -53,8 +54,6 @@ from app.services.extensions import community_catalog as cat
 from app.services.extensions.bundle import key_origin
 
 logger = logging.getLogger(__name__)
-
-T = TypeVar("T")
 
 # Refusal codes besides the catalogue's own.
 IN_APP_TRUST_DISABLED = "in_app_trust_disabled"
@@ -143,7 +142,7 @@ class PublisherTrust:
 
 @dataclass(frozen=True)
 class TrustResult:
-    """What :func:`trust` did: ``created`` is false when nothing had to change."""
+    """A prepared or published grant; ``created`` is false for an existing trust."""
 
     trust: PublisherTrust
     entry: dict[str, Any]
@@ -258,31 +257,48 @@ async def installed_by_publisher(db: AsyncSession) -> dict[str, list[dict[str, s
     return out
 
 
-def _add(entry: Mapping[str, Any], trusted_by: str) -> TrustResult:
-    """Trust the entry's publisher with the entry's key."""
+def _prepare(
+    entry: Mapping[str, Any], trusted_by: str, records: Mapping[str, store.TrustedPublisher]
+) -> TrustResult:
+    """Validate a grant without making it visible to signer or list readers."""
     publisher, key = entry["publisher"], entry["publisher_key"]
+    current = next((t for t in trusted(records) if t.publisher == publisher), None)
+    if current is not None:
+        if cat.raw_public_key(current.key) != cat.raw_public_key(key):
+            raise TrustRefused(KEY_MISMATCH)
+        return TrustResult(trust=current, entry=dict(entry), created=False)
+    if publisher_key_problem(key, records) is not None:
+        raise TrustRefused(KEY_UNUSABLE)
+    added = PublisherTrust(
+        publisher=publisher,
+        key=key,
+        source="app",
+        trusted_by=trusted_by,
+        trusted_at=datetime.now(UTC).isoformat(timespec="seconds"),
+    )
+    if publisher in stored_record_problems({**records, publisher: added.record}):
+        # The server names this publisher with a value that is no usable key.
+        raise TrustRefused(SET_ON_SERVER)
+    return TrustResult(trust=added, entry=dict(entry), created=True)
+
+
+def _prepare_add(entry: Mapping[str, Any], trusted_by: str) -> TrustResult:
+    with _write_lock:
+        return _prepare(entry, trusted_by, store.load_for_update())
+
+
+def _publish(result: TrustResult) -> TrustResult:
     with _write_lock:
         records = store.load_for_update()
-        current = next((t for t in trusted(records) if t.publisher == publisher), None)
-        if current is not None:
-            if cat.raw_public_key(current.key) != cat.raw_public_key(key):
-                raise TrustRefused(KEY_MISMATCH)
-            return TrustResult(trust=current, entry=dict(entry), created=False)
-        if publisher_key_problem(key, records) is not None:
-            raise TrustRefused(KEY_UNUSABLE)
-        added = PublisherTrust(
-            publisher=publisher,
-            key=key,
-            source="app",
-            trusted_by=trusted_by,
-            trusted_at=datetime.now(UTC).isoformat(timespec="seconds"),
-        )
-        records[publisher] = added.record
-        if publisher in stored_record_problems(records):
-            # The server names this publisher with a value that is no usable key.
-            raise TrustRefused(SET_ON_SERVER)
-        _save(records)
-        return TrustResult(trust=added, entry=dict(entry), created=True)
+        checked = _prepare(result.entry, result.trust.trusted_by or "", records)
+        if checked.created:
+            records[result.trust.publisher] = result.trust.record
+            _save(records)
+        return result if checked.created else checked
+
+
+def _add(entry: Mapping[str, Any], trusted_by: str) -> TrustResult:
+    return _publish(_prepare_add(entry, trusted_by))
 
 
 def undo_trust(result: TrustResult) -> None:
@@ -296,8 +312,8 @@ def undo_trust(result: TrustResult) -> None:
             _save(records)
 
 
-async def trust(url: str, key: str, fingerprint: str, *, trusted_by: str) -> TrustResult:
-    """Trust the publisher of catalogue entry ``key``.
+async def prepare_trust(url: str, key: str, fingerprint: str, *, trusted_by: str) -> TrustResult:
+    """Prepare trust for the publisher of catalogue entry ``key`` without saving it.
 
     ``fingerprint`` is what the administrator was shown and confirmed; it only
     ever refuses. Raises :class:`community_catalog.CommunityError`.
@@ -309,7 +325,17 @@ async def trust(url: str, key: str, fingerprint: str, *, trusted_by: str) -> Tru
         raise TrustRefused(NOT_A_FULL_EXTENSION)
     if cat.fingerprint(entry["publisher_key"]) != fingerprint:
         raise TrustRefused(FINGERPRINT_MISMATCH)
-    return await _change(lambda: _add(entry, trusted_by), undo_trust)
+    return await asyncio.to_thread(_prepare_add, entry, trusted_by)
+
+
+async def publish_trust(result: TrustResult) -> TrustResult:
+    """Publish a prepared grant after the caller has durably recorded its audit."""
+    return await _change(lambda: _publish(result), undo_trust)
+
+
+async def trust(url: str, key: str, fingerprint: str, *, trusted_by: str) -> TrustResult:
+    result = await prepare_trust(url, key, fingerprint, trusted_by=trusted_by)
+    return await publish_trust(result)
 
 
 def _remove(publisher: str) -> PublisherTrust:

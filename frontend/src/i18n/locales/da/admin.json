@@ -3663,6 +3663,7 @@
   "securityLog.fields.cleared": "Ryddet",
   "securityLog.values.fingerprint_mismatch": "fællesskabsbiblioteket angiver en anden nøgle end den, der blev bekræftet",
   "securityLog.values.publisher_key_mismatch": "der er allerede tillid til udgiveren med en anden nøgle",
+  "securityLog.values.persistence_failed": "serveren kunne ikke gemme godkendelsen af udgiveren",
   "securityLog.values.publisher_key_unusable": "nøglen tilhører allerede en anden signatar på denne server",
   "securityLog.values.publisher_set_on_server": "serverindstillingen angiver nu denne udgiver",
   "securityLog.values.publisher_key_in_use": "en anden signatar på denne instans bruger denne nøgle",

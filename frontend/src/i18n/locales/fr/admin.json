@@ -3663,6 +3663,7 @@
   "securityLog.fields.cleared": "Effacées",
   "securityLog.values.fingerprint_mismatch": "la bibliothèque communautaire liste une clé différente de celle qui a été confirmée",
   "securityLog.values.publisher_key_mismatch": "le publicateur est déjà de confiance avec une autre clé",
+  "securityLog.values.persistence_failed": "le serveur n’a pas pu enregistrer l’autorisation du publicateur",
   "securityLog.values.publisher_key_unusable": "la clé appartient déjà à un autre signataire sur ce serveur",
   "securityLog.values.publisher_set_on_server": "le paramètre du serveur liste désormais ce publicateur",
   "securityLog.values.publisher_key_in_use": "un autre signataire de cette instance utilise cette clé",

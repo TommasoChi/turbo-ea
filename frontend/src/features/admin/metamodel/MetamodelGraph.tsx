@@ -76,8 +76,11 @@ const MetamodelGraph = memo(function MetamodelGraph({
     [types, i18n.language, categories, t],
   );
 
-  const { visibleTypes, layout, verbs } = useMemo(() => {
+  const { visibleTypes, layout, verbs, layerCaptions } = useMemo(() => {
     const context = document.createElement("canvas").getContext("2d");
+    const layerCaptions = layers.map((layer) =>
+      fitLabel(context, layer.label, 12, LAYER_LABEL_W - 40),
+    );
     const visibleTypes = layers
       .flatMap((layer) => layer.nodes)
       .map((type) => {
@@ -105,7 +108,7 @@ const MetamodelGraph = memo(function MetamodelGraph({
       layers.map((l) => l.nodes.map((n) => n.key)),
       visibleRelations,
     );
-    return { visibleTypes, layout, verbs };
+    return { visibleTypes, layout, verbs, layerCaptions };
   }, [layers, relationTypes, relationLabel, typeLabel]);
 
   if (visibleTypes.length === 0) {
@@ -187,7 +190,8 @@ const MetamodelGraph = memo(function MetamodelGraph({
               fill={theme.palette.text.secondary}
               fontFamily={FONT}
             >
-              {ll.label}
+              {layerCaptions[li] !== ll.label && <title>{ll.label}</title>}
+              {layerCaptions[li]}
             </text>
           </g>
         ))}

@@ -3663,6 +3663,7 @@
   "securityLog.fields.cleared": "Cleared",
   "securityLog.values.fingerprint_mismatch": "the community library lists a different key than the one confirmed",
   "securityLog.values.publisher_key_mismatch": "the publisher is already trusted with a different key",
+  "securityLog.values.persistence_failed": "the server could not save the publisher authorization",
   "securityLog.values.publisher_key_unusable": "the key already belongs to another signer on this server",
   "securityLog.values.publisher_set_on_server": "the server setting now lists this publisher",
   "securityLog.values.publisher_key_in_use": "another signer on this instance uses this key",

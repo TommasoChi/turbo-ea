@@ -45,6 +45,8 @@ export interface UpdateQueueOptions {
   shouldStop: () => boolean;
   /** Pause before each status read. Tests pass 0. */
   pollMs: number;
+  /** Persist before sending apply; clear only on a definite outcome. */
+  onApplyPending?: (id: string | null) => void;
 }
 
 /** Failed status reads in a row that count as "no answer": a blip must not end an update. */
@@ -134,8 +136,9 @@ function applyRefusal(err: ApiError): UpdateState {
 async function updateOne(
   key: string,
   report: (state: UpdateState) => void,
-  pollMs: number,
+  options: UpdateQueueOptions,
 ): Promise<boolean> {
+  const { pollMs, onApplyPending } = options;
   const settled = (state: UpdateState) => {
     report(state);
     return true;
@@ -155,6 +158,12 @@ async function updateOne(
   const issue = await previewIssue(id, pollMs);
   if (issue) return settled(issue);
 
+  try {
+    onApplyPending?.(id);
+  } catch (err) {
+    await discard(id);
+    return settled(failed(errorText(err)));
+  }
   report({ phase: "installing" });
   try {
     await api.post<ExtensionInstall>(`${installPath(id)}/apply`);
@@ -162,12 +171,14 @@ async function updateOne(
     // Only a refusal proves that nothing was started. A lost connection or a
     // server error may hide an apply that is running: leave its upload alone.
     if (!(err instanceof ApiError) || err.status >= 500) return unsettled("error", errorText(err));
+    onApplyPending?.(null);
     await discard(id);
     return settled(applyRefusal(err));
   }
 
   const applied = await waitFor(id, APPLY_DONE, pollMs);
   if (!applied) return unsettled("noAnswer");
+  onApplyPending?.(null);
   if (applied.status === "failed") return settled(failed(applied.error_message));
   return settled({ phase: "updated" });
 }
@@ -179,13 +190,14 @@ async function updateOne(
  */
 export async function runUpdateQueue(
   items: readonly { key: string }[],
-  { onProgress, shouldStop, pollMs }: UpdateQueueOptions,
+  options: UpdateQueueOptions,
 ): Promise<void> {
+  const { onProgress, shouldStop } = options;
   let unfinished = false;
   for (const { key } of items) {
     const report = (state: UpdateState) => onProgress(key, state);
     if (unfinished) report({ phase: "skipped", reason: "unfinished" });
     else if (shouldStop()) report({ phase: "skipped", reason: "stopped" });
-    else unfinished = !(await updateOne(key, report, pollMs));
+    else unfinished = !(await updateOne(key, report, options));
   }
 }

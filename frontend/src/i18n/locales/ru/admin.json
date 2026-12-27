@@ -3821,6 +3821,7 @@
   "securityLog.fields.cleared": "Очищено",
   "securityLog.values.fingerprint_mismatch": "библиотека сообщества указывает не тот ключ, который был подтверждён",
   "securityLog.values.publisher_key_mismatch": "издателю уже доверяют с другим ключом",
+  "securityLog.values.persistence_failed": "серверу не удалось сохранить разрешение для издателя",
   "securityLog.values.publisher_key_unusable": "ключ уже принадлежит другому подписанту на этом сервере",
   "securityLog.values.publisher_set_on_server": "теперь этот издатель указан в настройке сервера",
   "securityLog.values.publisher_key_in_use": "этот ключ использует другой подписант на этом экземпляре",

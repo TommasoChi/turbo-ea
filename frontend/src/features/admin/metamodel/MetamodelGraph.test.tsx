@@ -36,7 +36,7 @@ const TYPES = [
 /** The layer labels, top to bottom. */
 function layerLabels(): string[] {
   return Array.from(document.querySelectorAll('svg > g > text[x="16"]')).map(
-    (n) => n.textContent ?? "",
+    (n) => n.querySelector("title")?.textContent ?? n.textContent ?? "",
   );
 }
 
@@ -92,6 +92,37 @@ describe("MetamodelGraph layers", () => {
       });
     }
   });
+
+  it.each(["fr", "ar"])(
+    "fits long translated category labels inside their margin in %s",
+    async (locale) => {
+      const full = "Catégorie longue ".repeat(20);
+      invalidateCardTypeCategories([
+        cat({ key: "Application & Data", translations: { [locale]: full } }),
+      ]);
+      await act(async () => {
+        await i18n.changeLanguage(locale);
+      });
+      try {
+        render(
+          <MetamodelGraph types={TYPES.slice(0, 1)} relationTypes={[]} onNodeClick={() => {}} />,
+        );
+        const label = document.querySelector('svg > g > text[x="16"]')!;
+        expect(label.querySelector("title")).toHaveTextContent(full.trim());
+        const caption = Array.from(label.childNodes)
+          .filter((node) => node.nodeType === Node.TEXT_NODE)
+          .map((node) => node.textContent)
+          .join("");
+        expect(caption).toMatch(/…$/);
+        expect(caption.length * 9 + 16).toBeLessThan(LAYER_LABEL_W - 4);
+        expect(label.getAttribute("direction")).toBe(locale === "ar" ? "rtl" : "ltr");
+      } finally {
+        await act(async () => {
+          await i18n.changeLanguage("en");
+        });
+      }
+    },
+  );
 
   it("falls back to the built-in order without a registry, keeping unknown layers", () => {
     invalidateCardTypeCategories([]);

@@ -3663,6 +3663,7 @@
   "securityLog.fields.cleared": "Borradas",
   "securityLog.values.fingerprint_mismatch": "la biblioteca de la comunidad lista una clave distinta de la confirmada",
   "securityLog.values.publisher_key_mismatch": "ya se confía en el editor con una clave distinta",
+  "securityLog.values.persistence_failed": "el servidor no pudo guardar la autorización del editor",
   "securityLog.values.publisher_key_unusable": "la clave ya pertenece a otro firmante en este servidor",
   "securityLog.values.publisher_set_on_server": "el ajuste del servidor incluye ahora a este editor",
   "securityLog.values.publisher_key_in_use": "otro firmante de esta instancia usa esta clave",

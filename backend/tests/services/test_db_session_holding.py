@@ -246,7 +246,7 @@ def test_grant_releases_the_request_session_before_fetching_the_key():
         "await publisher_actions.grant("
     )
     body = _function_source("app/services/extensions/publisher_actions.py", "grant")
-    assert body.index("await db.commit()") < body.index("await publisher_trust.trust(")
+    assert body.index("await db.commit()") < body.index("await publisher_trust.prepare_trust(")
 
 
 def test_workspace_upload_releases_the_request_session_before_spooling():
@@ -702,3 +702,14 @@ def test_the_translation_job_calls_the_llm_outside_any_session():
         source = _function_source(module, helper)
         assert "async with _session() as db:" in source, helper
         assert "call_llm" not in source and "_call(" not in source, helper
+
+
+@pytest.mark.source_scan
+def test_publisher_listing_releases_session_before_thread_file_read():
+    body = _function_source("app/services/extensions/publisher_actions.py", "list_publishers")
+    read_at = body.index("await asyncio.to_thread(publisher_trust.trusted)")
+    assert (
+        body.index("await publisher_trust.installed_by_publisher(db)")
+        < body.index("await db.commit()")
+        < read_at
+    )

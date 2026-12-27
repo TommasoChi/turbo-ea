@@ -89,6 +89,7 @@ async function getResponse(path: string) {
 beforeEach(() => {
   vi.clearAllMocks();
   localStorage.clear();
+  sessionStorage.clear();
   items = [storeItem("alpha", "Alpha"), storeItem("beta", "Beta")];
   extensions = [extension("alpha", "Alpha"), extension("beta", "Beta")];
   configured = true;
@@ -98,7 +99,10 @@ beforeEach(() => {
   vi.mocked(api.get).mockImplementation(getResponse);
   vi.mocked(api.post).mockImplementation(async (path: string, body?: unknown) => {
     if (path === "/admin/extensions/store/install") {
-      const id = `id-${(body as { key: string }).key}`;
+      const id =
+        (body as { key: string }).key === "alpha"
+          ? "11111111-1111-4111-8111-111111111111"
+          : "22222222-2222-4222-8222-222222222222";
       return { id, filename: `${id}.teax`, status: "verifying" } as never;
     }
     const id = path.split("/")[4];
@@ -189,7 +193,13 @@ describe("ExtensionsAdmin — Update all button", () => {
     renderPage();
     click((await screen.findAllByRole("button", { name: /Update to 1\.1\.0/ }))[0]);
     await waitFor(() => expect(updateAllButton()).toBeDisabled());
-    await act(async () => answerPost({ id: "id-alpha", filename: "a.teax", status: "verifying" }));
+    await act(async () =>
+      answerPost({
+        id: "11111111-1111-4111-8111-111111111111",
+        filename: "a.teax",
+        status: "verifying",
+      }),
+    );
     expect(updateAllButton()).toBeDisabled();
   });
 });
@@ -232,9 +242,9 @@ describe("ExtensionsAdmin — an Update all run", () => {
     expect(await within(summary).findByText(/Restart the backend container/)).toBeInTheDocument();
     expect(vi.mocked(api.post).mock.calls).toEqual([
       ["/admin/extensions/store/install", { key: "alpha" }],
-      ["/admin/extensions/install/id-alpha/apply"],
+      ["/admin/extensions/install/11111111-1111-4111-8111-111111111111/apply"],
       ["/admin/extensions/store/install", { key: "beta" }],
-      ["/admin/extensions/install/id-beta/apply"],
+      ["/admin/extensions/install/22222222-2222-4222-8222-222222222222/apply"],
     ]);
     expect(invalidateCache).toHaveBeenCalledTimes(1);
     expect(invalidateExtensionCapabilities).toHaveBeenCalledTimes(1);
@@ -248,19 +258,54 @@ describe("ExtensionsAdmin — an Update all run", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   });
 
+  it("finishes the current preview exactly once across SPA unmount and remount", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    let preview!: (row: unknown) => void;
+    const id = "11111111-1111-4111-8111-111111111111";
+    vi.mocked(api.get).mockImplementation((path) => {
+      if (path === `/admin/extensions/install/${id}` && !applied.has(id)) {
+        return new Promise((resolve) => {
+          preview = resolve;
+        });
+      }
+      return getResponse(path);
+    });
+    const page = renderPage();
+    click(within(await openReview()).getByRole("button", { name: /Update 2 extensions$/ }));
+    await tick(2100);
+    page.unmount();
+    renderPage();
+    const batch = await screen.findByRole("button", { name: /Update all/ });
+    expect(batch).toBeDisabled();
+    expect(screen.getByRole("button", { name: /Install from file/ })).toBeDisabled();
+    click(batch);
+    expect(api.post).toHaveBeenCalledTimes(1);
+    items = items.slice(1);
+    await act(async () => preview({ id, status: "previewed", diff: {} }));
+    await tick(2100);
+    expect(api.post).toHaveBeenCalledTimes(2);
+    expect(api.post).toHaveBeenLastCalledWith(`/admin/extensions/install/${id}/apply`);
+    expect(api.delete).not.toHaveBeenCalled();
+    expect(await screen.findByRole("button", { name: /Update all \(1\)$/ })).toBeEnabled();
+  });
+
   it("blocks another batch and individual installs after a lost apply until the server confirms it", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
-    const path = "/admin/extensions/install/id-alpha";
+    const path = "/admin/extensions/install/11111111-1111-4111-8111-111111111111";
     vi.mocked(api.post)
-      .mockResolvedValueOnce({ id: "id-alpha", status: "verifying" })
+      .mockResolvedValueOnce({ id: "11111111-1111-4111-8111-111111111111", status: "verifying" })
       .mockRejectedValueOnce(new TypeError("Connection lost"));
-    renderPage();
+    const page = renderPage();
     click(within(await openReview()).getByRole("button", { name: /Update 2 extensions$/ }));
     await tick(2100);
     const summary = await screen.findByRole("dialog", { name: "Updates finished" });
     expect(within(summary).getByText("Connection lost")).toBeInTheDocument();
     click(within(summary).getByRole("button", { name: "Close" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+    page.unmount();
+    renderPage();
+    await screen.findByRole("button", { name: /Update all/ });
 
     const batch = screen.getByRole("button", { name: /Update all/ });
     const single = screen.getAllByRole("button", { name: /Update to/ })[0];
@@ -274,13 +319,16 @@ describe("ExtensionsAdmin — an Update all run", () => {
     await tick(2100); // Still previewed. The server may not yet have committed the apply.
     expect(callsTo(path)).toBeGreaterThan(reads);
     expect(batch).toBeDisabled();
-    vi.mocked(api.get).mockResolvedValueOnce({ id: "id-alpha", status: "applying" });
+    vi.mocked(api.get).mockResolvedValueOnce({
+      id: "11111111-1111-4111-8111-111111111111",
+      status: "applying",
+    });
     await tick(2100);
     expect(single).toBeDisabled();
     expect(api.post).toHaveBeenCalledTimes(2);
     expect(api.delete).not.toHaveBeenCalled();
 
-    applied.add("id-alpha");
+    applied.add("11111111-1111-4111-8111-111111111111");
     items = items.slice(1);
     await tick(2100);
     expect(await screen.findByRole("button", { name: /Update all \(1\)$/ })).toBeEnabled();
@@ -292,6 +340,42 @@ describe("ExtensionsAdmin — an Update all run", () => {
     expect(api.post).toHaveBeenLastCalledWith("/admin/extensions/store/install", { key: "beta" });
     await tick(4100);
     expect(await screen.findByRole("dialog", { name: "Updates finished" })).toBeInTheDocument();
+  });
+
+  it("keeps the terminal refresh when an earlier uncertain refresh arrives last", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    let stale!: (row: unknown) => void;
+    let catalogs = 0;
+    const oldCatalog = {
+      configured: true,
+      reachable: true,
+      store_url: "https://store.test",
+      items: [...items],
+    };
+    vi.mocked(api.get).mockImplementation((path) => {
+      if (path === CATALOG && ++catalogs === 2)
+        return new Promise((resolve) => {
+          stale = resolve;
+        });
+      return getResponse(path);
+    });
+    vi.mocked(api.post)
+      .mockResolvedValueOnce({ id: "11111111-1111-4111-8111-111111111111", status: "verifying" })
+      .mockRejectedValueOnce(new TypeError("Lost"));
+    renderPage();
+    click(within(await openReview()).getByRole("button", { name: /Update 2 extensions$/ }));
+    await tick(2100);
+    await screen.findByRole("dialog", { name: "Updates finished" });
+    expect(catalogs).toBe(2);
+    applied.add("11111111-1111-4111-8111-111111111111");
+    items = items.slice(1);
+    await tick(2100);
+    expect(
+      await screen.findByRole("button", { name: /Update all \(1\)$/, hidden: true }),
+    ).toBeEnabled();
+    await act(async () => stale(oldCatalog));
+    expect(screen.queryByRole("button", { name: /Update all \(2\)$/, hidden: true })).toBeNull();
+    expect(screen.getByRole("button", { name: /Update all \(1\)$/, hidden: true })).toBeEnabled();
   });
 
   it("opens on a fresh review after an earlier run", async () => {

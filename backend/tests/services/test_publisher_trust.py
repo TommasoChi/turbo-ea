@@ -428,3 +428,117 @@ class TestCancelledRequest:
             await request
         assert undone == []
         assert [r for r in caplog.records if r.name == "asyncio"] == []
+
+
+@pytest.mark.asyncio(loop_scope="module")
+@pytest.mark.parametrize("outcome", ["success", "failure", "cancel"])
+async def test_readers_cannot_use_a_grant_before_audit_commit(monkeypatch, outcome):
+    private, key = make_keypair()
+    fingerprint = cat.fingerprint(key)
+    assert fingerprint is not None
+    payload = TrustPublisherIn(key="local-bob--jira", fingerprint=fingerprint)
+    listed = {**entry("bob", key), "key": payload.key, "name": "Jira"}
+    monkeypatch.setattr(cat, "fresh_entry", AsyncMock(return_value=listed))
+    monkeypatch.setattr(pt, "installed_by_publisher", AsyncMock(return_value={}))
+    monkeypatch.setattr(actions.audit_log, "record", AsyncMock())
+    committing, release = asyncio.Event(), asyncio.Event()
+    db = AsyncMock()
+    commits = 0
+
+    async def commit():
+        nonlocal commits
+        commits += 1
+        if commits == 2:
+            committing.set()
+            await release.wait()
+            if outcome == "failure":
+                raise RuntimeError("audit commit failed")
+
+    db.commit.side_effect = commit
+    request = asyncio.create_task(actions.grant(db, User(display_name="Ada"), payload))
+    async with asyncio.timeout(10):
+        await committing.wait()
+        try:
+            assert signer(private) is None
+            assert (await actions.list_publishers(AsyncMock())).items == []
+            assert store.load() == {}
+        finally:
+            if outcome == "cancel":
+                request.cancel()
+            release.set()
+            if outcome == "success":
+                await request
+            else:
+                with pytest.raises(asyncio.CancelledError if outcome == "cancel" else RuntimeError):
+                    await request
+    assert signer(private) == (BundleSigner("publisher", "bob") if outcome == "success" else None)
+
+
+async def test_list_reads_file_in_worker_after_releasing_transaction(monkeypatch):
+    loop_thread = threading.get_ident()
+    db = AsyncMock()
+    released = False
+
+    async def commit():
+        nonlocal released
+        released = True
+
+    def read():
+        assert released
+        assert threading.get_ident() != loop_thread
+        return []
+
+    db.commit.side_effect = commit
+    monkeypatch.setattr(pt, "installed_by_publisher", AsyncMock(return_value={}))
+    monkeypatch.setattr(pt, "trusted", read)
+    assert (await actions.list_publishers(db)).items == []
+
+
+@pytest.mark.asyncio(loop_scope="module")
+async def test_publication_failure_audit_finishes_despite_repeated_cancellation(monkeypatch):
+    key = make_keypair()[1]
+    fingerprint = cat.fingerprint(key)
+    assert fingerprint is not None
+    listed = {**entry("bob", key), "key": "local-bob--jira", "name": "Jira"}
+    monkeypatch.setattr(cat, "fresh_entry", AsyncMock(return_value=listed))
+    monkeypatch.setattr(pt, "installed_by_publisher", AsyncMock(return_value={}))
+    real_save = store.save
+
+    def fail_after_replacement(records):
+        real_save(records)
+        if "bob" in records:
+            raise OSError("replacement interrupted")
+
+    monkeypatch.setattr(store, "save", fail_after_replacement)
+    logging_failure, release = asyncio.Event(), asyncio.Event()
+    outcomes = []
+
+    async def record(db, **kwargs):
+        outcomes.append(kwargs.get("outcome", "success"))
+        if kwargs.get("outcome") == "failure":
+            logging_failure.set()
+            await release.wait()
+
+    monkeypatch.setattr(actions.audit_log, "record", record)
+    db = AsyncMock()
+    request = asyncio.create_task(
+        actions.grant(
+            db,
+            User(display_name="Ada"),
+            TrustPublisherIn(key=listed["key"], fingerprint=fingerprint),
+        )
+    )
+    async with asyncio.timeout(10):
+        await logging_failure.wait()
+        assert store.load() == {}
+        request.cancel()
+        await asyncio.sleep(0)
+        request.cancel()
+        await asyncio.sleep(0)
+        still_logging = not request.done()
+        release.set()
+        with pytest.raises((OSError, asyncio.CancelledError)):
+            await request
+    assert still_logging
+    assert outcomes == ["success", "failure"]
+    assert db.commit.await_count == 3

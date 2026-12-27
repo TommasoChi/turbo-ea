@@ -3663,6 +3663,7 @@
   "securityLog.fields.cleared": "Limpos",
   "securityLog.values.fingerprint_mismatch": "a biblioteca da comunidade lista uma chave diferente da confirmada",
   "securityLog.values.publisher_key_mismatch": "o publicador já é de confiança com uma chave diferente",
+  "securityLog.values.persistence_failed": "o servidor não conseguiu guardar a autorização do publicador",
   "securityLog.values.publisher_key_unusable": "a chave já pertence a outro signatário neste servidor",
   "securityLog.values.publisher_set_on_server": "a definição do servidor lista agora este publicador",
   "securityLog.values.publisher_key_in_use": "outro signatário nesta instância usa esta chave",

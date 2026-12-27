@@ -429,22 +429,26 @@ export default function ExtensionsAdmin() {
     }
   }, []);
 
-  const loadAll = useCallback(async () => {
-    const [, lic, cat, inst] = await Promise.all([
-      installedRequest.run(reloadInstalled),
-      api.get<LicenseInfo>("/admin/extensions/license").catch(() => null),
-      api
-        .get<StoreCatalog>("/admin/extensions/store/catalog")
-        .catch(() => null),
-      api
-        .get<{ instance_id: string }>("/admin/extensions/instance")
-        .catch(() => null),
-    ]);
-    setLicense(lic);
-    setCatalog(cat?.configured === true ? cat : null);
-    setInstanceId(inst?.instance_id ?? "");
-    setLoading(false);
-  }, [installedRequest, reloadInstalled]);
+  const allRequest = useLatestRequest();
+  const loadAll = useCallback(
+    () =>
+      allRequest.run(async ({ signal, isCurrent }) => {
+        const [, lic, cat, inst] = await Promise.all([
+          installedRequest.run(reloadInstalled),
+          api.get<LicenseInfo>("/admin/extensions/license", { signal }).catch(() => null),
+          api.get<StoreCatalog>("/admin/extensions/store/catalog", { signal }).catch(() => null),
+          api
+            .get<{ instance_id: string }>("/admin/extensions/instance", { signal })
+            .catch(() => null),
+        ]);
+        if (!isCurrent()) return;
+        setLicense(lic);
+        setCatalog(cat?.configured === true ? cat : null);
+        setInstanceId(inst?.instance_id ?? "");
+        setLoading(false);
+      }),
+    [allRequest, installedRequest, reloadInstalled],
+  );
 
   useEffect(() => {
     void loadAll();

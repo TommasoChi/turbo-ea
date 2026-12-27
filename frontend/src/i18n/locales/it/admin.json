@@ -3663,6 +3663,7 @@
   "securityLog.fields.cleared": "Cancellate",
   "securityLog.values.fingerprint_mismatch": "la libreria della community elenca una chiave diversa da quella confermata",
   "securityLog.values.publisher_key_mismatch": "il publisher è già considerato attendibile con una chiave diversa",
+  "securityLog.values.persistence_failed": "il server non ha potuto salvare l’autorizzazione del publisher",
   "securityLog.values.publisher_key_unusable": "la chiave appartiene già a un altro firmatario su questo server",
   "securityLog.values.publisher_set_on_server": "l'impostazione del server ora elenca questo publisher",
   "securityLog.values.publisher_key_in_use": "un altro firmatario su questa istanza usa questa chiave",

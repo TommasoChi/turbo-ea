@@ -391,7 +391,7 @@ function extensionFixture(store: boolean, trust = false): CaptureFixture {
   publisher.publisher_key_fingerprint = createHash("sha256").update(raw).digest("hex").match(/.{4}/g)!.join(" ");
   const responses: Record<string, unknown> = {
     [root]: [{ key: item.key, name: item.name, version: item.installed_version,
-      enabled: true, status: "loaded", capabilities: [], entitlement: { state: "free" } }],
+      enabled: true, status: "installed", capabilities: [], entitlement: { state: "free" } }],
     [root + "/license"]: { licensee: "Demo", customer_id: "demo", grace_days: 0, entitlements: [] },
     [root + "/instance"]: { instance_id: "TEA-0123-4567-89AR" },
     [root + "/store/catalog"]: { configured: store, reachable: store, store_url: "", items: store ? [item] : [] },

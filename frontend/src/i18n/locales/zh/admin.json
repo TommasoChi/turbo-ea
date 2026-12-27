@@ -3663,6 +3663,7 @@
   "securityLog.fields.cleared": "已清除",
   "securityLog.values.fingerprint_mismatch": "社区库列出的密钥与已确认的密钥不同",
   "securityLog.values.publisher_key_mismatch": "该发布者已以另一个密钥受到信任",
+  "securityLog.values.persistence_failed": "服务器无法保存发布者授权",
   "securityLog.values.publisher_key_unusable": "该密钥在此服务器上已属于另一签名者",
   "securityLog.values.publisher_set_on_server": "服务器设置现已列出此发布者",
   "securityLog.values.publisher_key_in_use": "本实例上的另一签名者使用此密钥",

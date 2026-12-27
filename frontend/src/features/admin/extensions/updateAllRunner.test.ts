@@ -97,6 +97,37 @@ describe("runUpdateQueue", () => {
     ]);
   });
 
+  it("records the apply before its POST and clears it after a definite refusal", async () => {
+    const pending = vi.fn();
+    scripts.alpha = { apply: new ApiError("Refused", 403, null) };
+    const original = vi.mocked(api.post).getMockImplementation()!;
+    vi.mocked(api.post).mockImplementation(async (path, body) => {
+      if (path.endsWith("/apply")) expect(pending).toHaveBeenLastCalledWith("id-alpha");
+      return original(path, body);
+    });
+    await runUpdateQueue([{ key: "alpha" }], {
+      onProgress: () => {},
+      shouldStop: () => false,
+      pollMs: 0,
+      onApplyPending: pending,
+    });
+    expect(pending.mock.calls).toEqual([["id-alpha"], [null]]);
+  });
+
+  it("does not submit apply if its pending ID cannot be saved", async () => {
+    const progress: UpdateState[] = [];
+    await runUpdateQueue([{ key: "alpha" }], {
+      onProgress: (_key, state) => progress.push(state),
+      shouldStop: () => false,
+      pollMs: 0,
+      onApplyPending: () => {
+        throw new DOMException("Denied", "SecurityError");
+      },
+    });
+    expect(calls.some((call) => call.includes("/apply"))).toBe(false);
+    expect(progress.at(-1)).toMatchObject({ phase: "failed", reason: "error" });
+  });
+
   it("keeps reading the status until each step is over", async () => {
     scripts.alpha = {
       rows: [

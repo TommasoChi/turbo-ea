@@ -344,6 +344,7 @@ test("demo catalogues and dense graph are local, read-only and removed after cap
     ["38_metamodel_graph", "/metamodel/relation-types?include_hidden=true", json => json.length === 18],
     ["93_admin_extensions_store", "/admin/extensions/store/catalog", json => json.configured],
     ["93a_admin_extensions_installed", "/admin/extensions/store/catalog", json => !json.configured],
+    ["93a_admin_extensions_installed", "/admin/extensions", json => json[0].status === "installed"],
     ["93b_update_all", "/admin/extensions/store/catalog", json => json.items.some(item => item.update_available)],
     ["93a_admin_extensions_installed", "/admin/extensions/instance", json => json.instance_id === "TEA-0123-4567-89AR"],
     ["93c_publisher_confirmation", "/admin/extensions/community/catalog", json =>

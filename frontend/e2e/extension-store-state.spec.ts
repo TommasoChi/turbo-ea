@@ -44,7 +44,7 @@ for (const viewport of [
             key: extension.key,
             name: extension.name,
             version: extension.installed_version,
-            status: "loaded",
+            status: "installed",
             enabled: true,
             capabilities: [],
             entitlement: { state: "active" },
@@ -175,7 +175,7 @@ for (const mode of ["light", "dark"] as const) {
               version: "1.0.0",
               origin: "local",
               enabled: true,
-              status: "loaded",
+              status: "installed",
               capabilities: [],
               entitlement: { state: "free" },
             },
@@ -229,6 +229,12 @@ for (const mode of ["light", "dark"] as const) {
       .filter({ hasText: name })
       .getByText(t("admin:extensions.origin.local"), { exact: true });
     await expect(local).toBeVisible();
+    await expect(
+      page
+        .getByRole("row")
+        .filter({ hasText: name })
+        .getByText(t("admin:extensions.status.installed"), { exact: true }),
+    ).toBeVisible();
     await captureProfile(page, info, `extensions-off-${mode}`, install);
     await captureProfile(page, info, `extension-origin-${mode}`, local, {
       reveal: () => local.scrollIntoViewIfNeeded(),

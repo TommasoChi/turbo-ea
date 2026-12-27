@@ -528,7 +528,7 @@ class TestAChangeThatCannotBeLogged:
         break_log()
         res = await post(failing_client, admin, keys["print"])
         assert res.status_code == 500
-        assert "Undoing a publisher trust change: it could not be logged" in caplog.messages
+        assert "Not publishing a publisher trust change: it could not be logged" in caplog.messages
         await assert_nothing_trusted(db, alice="app")
 
     async def test_a_removal_is_undone(self, failing_client, db, keys, break_log, caplog):
@@ -685,3 +685,57 @@ class TestList:
         member = await make_member(db)
         res = await client.get(PUBLISHERS, headers=auth_headers(member))
         assert res.status_code == 403
+
+
+async def test_grant_persistence_failure_is_compensated_and_audited(
+    client, db, keys, server, monkeypatch
+):
+    admin = await make_admin(db)
+    publish_code(server, keys)
+    trust_publisher_in_app("alice", make_keypair()[1])
+    original_save = extension_trust_store.save
+
+    def fail_grant(records):
+        if "bob" in records:
+            raise OSError("synthetic persistence failure")
+        original_save(records)
+
+    monkeypatch.setattr(extension_trust_store, "save", fail_grant)
+    with pytest.raises(OSError, match="synthetic persistence failure"):
+        await post(client, admin, keys["print"])
+    assert set(extension_trust_store.load()) == {"alice"}
+    rows = await _audit_rows(db, "admin.extension.publisher.trusted")
+    assert {row.outcome for row in rows} == {"success", "failure"}
+    failed = next(row for row in rows if row.outcome == "failure")
+    assert failed.details["context"]["refusal"] == "persistence_failed"
+
+
+async def test_unreadable_volume_after_prepare_still_audits_failure(
+    client, db, keys, server, monkeypatch, caplog
+):
+    admin = await make_admin(db)
+    publish_code(server, keys)
+    real_load = extension_trust_store.load_for_update
+    original = OSError("private-volume-publication")
+    calls = 0
+
+    def unreadable_after_prepare():
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            return real_load()
+        if calls == 2:
+            raise original
+        raise OSError("private-volume-compensation")
+
+    monkeypatch.setattr(extension_trust_store, "load_for_update", unreadable_after_prepare)
+    with pytest.raises(OSError) as failed:
+        await post(client, admin, keys["print"])
+    rows = await _audit_rows(db, "admin.extension.publisher.trusted")
+    assert {row.outcome for row in rows} == {"success", "failure"}
+    failure = next(row for row in rows if row.outcome == "failure")
+    assert failure.details["context"]["refusal"] == "persistence_failed"
+    assert failed.value is original
+    assert "Publisher trust compensation failed" in caplog.text
+    assert "private-volume" not in caplog.text
+    assert extension_trust_store.load() == {}

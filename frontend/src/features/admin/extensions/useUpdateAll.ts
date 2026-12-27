@@ -1,12 +1,12 @@
 /**
  * React state around the "Update all" queue (`updateAllRunner.ts`).
  *
- * The run belongs to the page: leaving it stops the queue after the extension
- * in flight, and nothing is written to state from then on.
+ * Leaving lets the current item finish and stops the queue. A submitted apply
+ * remains tracked across remounts; detached pages never write React state.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { api } from "@/api/client";
+import { ApiError, api } from "@/api/client";
 import { useAbortableEffect } from "@/hooks/useLatestRequest";
 import type { ExtensionInstall, StoreItem } from "./types";
 import { runUpdateQueue, type UpdateState } from "./updateAllRunner";
@@ -35,6 +35,32 @@ export interface UpdateAll extends UpdateAllRun {
 }
 
 const IDLE: UpdateAllRun = { status: "idle", items: [], states: {}, stopping: false };
+const PENDING_APPLY_KEY = "extensions.pendingBatchApply";
+let activeQueue: Promise<void> | null = null;
+
+function clearPendingApply(id: string | null): void {
+  try {
+    if (sessionStorage.getItem(PENDING_APPLY_KEY) === id)
+      sessionStorage.removeItem(PENDING_APPLY_KEY);
+  } catch {
+    // A terminal outcome releases the in-memory lock even if storage is denied.
+  }
+}
+
+function restoreRun(): UpdateAllRun {
+  try {
+    const id = sessionStorage.getItem(PENDING_APPLY_KEY);
+    if (!id) return IDLE;
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) {
+      clearPendingApply(id);
+      return IDLE;
+    }
+    return { ...IDLE, status: "done", pendingApply: { id, key: id } };
+  } catch {
+    // Storage may be disabled; submitting an apply still requires a successful write.
+    return IDLE;
+  }
+}
 
 // A lost POST response can race a GET that still says "previewed".
 // Only a terminal read releases the lock. Never repeat the apply.
@@ -48,7 +74,13 @@ async function waitForOutcome(
     if (signal.aborted) return null;
     const row = await api
       .get<ExtensionInstall>(`/admin/extensions/install/${id}`, { signal })
-      .catch(() => null);
+      .catch((err: unknown) => {
+        // A discarded or expired upload cannot still be applied.
+        if (err instanceof ApiError && (err.status === 404 || err.status === 410)) {
+          return { id, status: "failed" } as ExtensionInstall;
+        }
+        return null;
+      });
     if (row?.id !== id) continue;
     if (row.status === "installed") return { phase: "updated" };
     if (row.status === "failed") {
@@ -59,8 +91,11 @@ async function waitForOutcome(
 }
 
 export function useUpdateAll(onFinished: () => void, pollMs = UPDATE_POLL_MS): UpdateAll {
-  const [run, setRun] = useState<UpdateAllRun>(IDLE);
-  const runningRef = useRef(false);
+  const initialQueue = useRef(activeQueue);
+  const [run, setRun] = useState<UpdateAllRun>(() =>
+    initialQueue.current ? { ...IDLE, status: "running", stopping: true } : restoreRun(),
+  );
+  const runningRef = useRef(run.status === "running" || Boolean(run.pendingApply));
   const stopRef = useRef(false);
   const aliveRef = useRef(true);
   const onFinishedRef = useRef(onFinished);
@@ -68,7 +103,19 @@ export function useUpdateAll(onFinished: () => void, pollMs = UPDATE_POLL_MS): U
 
   useEffect(() => {
     aliveRef.current = true;
+    let observing = true;
+    const previousQueue = initialQueue.current;
+    if (previousQueue) {
+      void previousQueue.then(() => {
+        if (!observing) return;
+        const restored = restoreRun();
+        runningRef.current = Boolean(restored.pendingApply);
+        setRun(restored);
+        onFinishedRef.current();
+      });
+    }
     return () => {
+      observing = false;
       aliveRef.current = false;
       stopRef.current = true;
     };
@@ -81,6 +128,7 @@ export function useUpdateAll(onFinished: () => void, pollMs = UPDATE_POLL_MS): U
       const { id, key } = pendingApply;
       const outcome = await waitForOutcome(id, pollMs, signal);
       if (!isCurrent() || !outcome) return;
+      clearPendingApply(id);
       runningRef.current = false;
       setRun((prev) => ({
         ...prev,
@@ -94,7 +142,7 @@ export function useUpdateAll(onFinished: () => void, pollMs = UPDATE_POLL_MS): U
 
   const start = useCallback(
     (items: readonly StoreItem[]) => {
-      if (runningRef.current || items.length === 0) return;
+      if (runningRef.current || activeQueue || items.length === 0) return;
       runningRef.current = true;
       stopRef.current = false;
       setRun({
@@ -104,22 +152,30 @@ export function useUpdateAll(onFinished: () => void, pollMs = UPDATE_POLL_MS): U
         stopping: false,
       });
       let uncertain: UpdateAllRun["pendingApply"];
-      void runUpdateQueue(items, {
+      let submittedId: string | null = null;
+      const promise = runUpdateQueue(items, {
         pollMs,
         shouldStop: () => stopRef.current,
+        onApplyPending: (id) => {
+          if (id) sessionStorage.setItem(PENDING_APPLY_KEY, id);
+          else clearPendingApply(submittedId);
+          submittedId = id;
+        },
         onProgress: (key, state) => {
-          if (!aliveRef.current) return;
           if (state.phase === "failed" && state.pendingApplyId) {
             uncertain = { key, id: state.pendingApplyId };
           }
+          if (!aliveRef.current) return;
           setRun((prev) => ({ ...prev, states: { ...prev.states, [key]: state } }));
         },
       }).then(() => {
+        if (activeQueue === promise) activeQueue = null;
         runningRef.current = Boolean(uncertain);
         if (!aliveRef.current) return;
         setRun((prev) => ({ ...prev, status: "done", stopping: false, pendingApply: uncertain }));
         onFinishedRef.current();
       });
+      activeQueue = promise;
     },
     [pollMs],
   );

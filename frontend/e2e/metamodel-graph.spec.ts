@@ -21,7 +21,12 @@ test("the metamodel graph draws the relation types and opens a type on click", a
   await expect(page.getByRole("heading", { name: "Application", exact: true })).toBeVisible();
 });
 
-async function openGraph(page: Page, types: CardType[], relations: RelationType[]) {
+async function openGraph(
+  page: Page,
+  types: CardType[],
+  relations: RelationType[],
+  settleFonts = false,
+) {
   await page.route("**/metamodel/types?include_hidden=true", (route) =>
     route.fulfill({ json: types }),
   );
@@ -30,11 +35,17 @@ async function openGraph(page: Page, types: CardType[], relations: RelationType[
   );
   await page.setViewportSize({ width: 1600, height: 1000 });
   await gotoApp(page, "/admin/metamodel");
+  if (settleFonts) {
+    await page.evaluate(async () => {
+      await document.fonts.ready;
+    });
+  }
   await page.getByRole("tab", { name: t("admin:metamodel.tabs.graph") }).click();
 }
 
-async function openDenseGraph(page: Page) {
+async function openDenseGraph(page: Page, layerLabel?: string) {
   const { types, categories, edges } = makeDenseMetamodel();
+  if (layerLabel) categories[0].translations = { en: layerLabel };
   await page.route("**/api/v1/settings/bootstrap", async (route) => {
     const response = await route.fetch({ maxRedirects: 0 });
     await route.fulfill({
@@ -42,10 +53,72 @@ async function openDenseGraph(page: Page) {
       json: { ...(await response.json()), card_type_categories: categories },
     });
   });
-  await openGraph(page, types, edges);
+  await openGraph(page, types, edges, Boolean(layerLabel));
 }
 
 for (const mode of ["light", "dark"] as const) {
+  test(`a 300-character translated layer fits the left margin in ${mode}`, async ({
+    page,
+  }, info) => {
+    const fullLabel = "Translated product strategy and customer outcomes ".repeat(7).slice(0, 300);
+    expect(fullLabel).toHaveLength(300);
+    await page.addInitScript((theme) => localStorage.setItem("turboea-theme-mode", theme), mode);
+    await openDenseGraph(page, fullLabel);
+    // SVG title is deliberately queried separately: it must preserve the whole translation.
+    const title = page.locator("svg text > title").filter({ hasText: fullLabel });
+    await expect(title).toHaveCount(1);
+    await expect(title).toHaveText(fullLabel);
+    const caption = page.locator("svg text").filter({
+      has: page.locator("title").filter({ hasText: fullLabel }),
+    });
+    for (const viewport of [
+      { width: 1600, height: 1000 },
+      { width: 390, height: 844 },
+    ]) {
+      await page.setViewportSize(viewport);
+      await caption.scrollIntoViewIfNeeded();
+      await expect(caption).toBeInViewport();
+      const geometry = await caption.evaluate((element) => {
+        const text = element as SVGTextElement;
+        const bounds = text.getBoundingClientRect();
+        const layer = text.parentElement!.querySelector("rect")!.getBoundingClientRect();
+        const svg = text.ownerSVGElement!.getBoundingClientRect();
+        const overlaps = [
+          ...text.ownerSVGElement!.querySelectorAll('[role="button"] > rect'),
+        ].filter((node) => {
+          const box = node.getBoundingClientRect();
+          return (
+            bounds.left < box.right &&
+            bounds.right > box.left &&
+            bounds.top < box.bottom &&
+            bounds.bottom > box.top
+          );
+        }).length;
+        const visibleText = [...text.childNodes]
+          .filter((child) => child.nodeType === Node.TEXT_NODE)
+          .map((child) => child.textContent)
+          .join("");
+        return {
+          insideMargin: bounds.left >= svg.left && bounds.right <= layer.left,
+          insideLayerHeight: bounds.top >= layer.top && bounds.bottom <= layer.bottom,
+          overlaps,
+          visibleText,
+        };
+      });
+      expect(geometry.insideMargin, "caption fits before the fixed layer background").toBe(true);
+      expect(geometry.insideLayerHeight).toBe(true);
+      expect(geometry.overlaps, "caption does not overlap any node").toBe(0);
+      expect(geometry.visibleText).toMatch(/…$/);
+      expect(fullLabel.startsWith(geometry.visibleText.slice(0, -1))).toBe(true);
+      await page.screenshot({
+        path: info.outputPath(
+          `metamodel-long-layer-${mode}-${viewport.width}x${viewport.height}.png`,
+        ),
+        animations: "disabled",
+      });
+    }
+  });
+
   test(`dense metamodel shows custom layers, parallel relations and a self-link in ${mode} mode`, async ({
     page,
   }, testInfo) => {

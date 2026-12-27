@@ -167,6 +167,7 @@ describe("SecurityLogEntryDrawer", () => {
     "fingerprint_mismatch",
     "publisher_key_mismatch",
     "publisher_key_unusable",
+    "persistence_failed",
   ])("says why trusting a publisher was refused: %s", (refusal) => {
     const label = t(`securityLog.values.${refusal}`);
     expect(label).not.toBe(`securityLog.values.${refusal}`);

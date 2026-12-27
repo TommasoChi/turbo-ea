@@ -1,12 +1,22 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { StrictMode } from "react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { api } from "@/api/client";
+import { ApiError, api } from "@/api/client";
 import type { StoreItem } from "./types";
 import type { UpdateQueueOptions } from "./updateAllRunner";
 
-vi.mock("@/api/client", () => ({ api: { get: vi.fn() }, isAbortError: () => false }));
+vi.mock("@/api/client", () => ({
+  api: { get: vi.fn() },
+  isAbortError: () => false,
+  ApiError: class ApiError extends Error {
+    status: number;
+    constructor(message: string, status: number) {
+      super(message);
+      this.status = status;
+    }
+  },
+}));
 vi.mock("./updateAllRunner", () => ({ runUpdateQueue: vi.fn() }));
 
 import { runUpdateQueue } from "./updateAllRunner";
@@ -28,14 +38,24 @@ const ITEMS = [item("alpha"), item("beta")];
 /** The queue under test control: its options, and the switch that ends it. */
 let queue: UpdateQueueOptions;
 let finish: () => void;
+let pendingFinishes: (() => void)[] = [];
 
 beforeEach(() => {
+  pendingFinishes = [];
   vi.clearAllMocks();
+  sessionStorage.clear();
   vi.mocked(runUpdateQueue).mockImplementation((_items, options) => {
     queue = options;
     return new Promise<void>((resolve) => {
       finish = resolve;
+      pendingFinishes.push(resolve);
     });
+  });
+});
+
+afterEach(async () => {
+  await act(async () => {
+    for (const resolve of pendingFinishes) resolve();
   });
 });
 
@@ -147,7 +167,7 @@ describe("useUpdateAll", () => {
       queue.onProgress("alpha", {
         phase: "failed",
         reason: "noAnswer",
-        pendingApplyId: "id-alpha",
+        pendingApplyId: "11111111-1111-4111-8111-111111111111",
       });
       finish();
     });
@@ -157,7 +177,11 @@ describe("useUpdateAll", () => {
     expect(runUpdateQueue).toHaveBeenCalledTimes(1);
     await waitFor(() => expect(api.get).toHaveBeenCalledTimes(3));
     await act(async () =>
-      answer({ id: "id-alpha", status: "failed", error_message: "Apply failed" }),
+      answer({
+        id: "11111111-1111-4111-8111-111111111111",
+        status: "failed",
+        error_message: "Apply failed",
+      }),
     );
     expect(result.current.states.alpha).toEqual({
       phase: "failed",
@@ -181,15 +205,137 @@ describe("useUpdateAll", () => {
     const { result, unmount } = renderHook(() => useUpdateAll(onFinished, 1));
     act(() => result.current.start(ITEMS));
     await act(async () => {
-      queue.onProgress("alpha", { phase: "failed", reason: "error", pendingApplyId: "id-alpha" });
+      queue.onProgress("alpha", {
+        phase: "failed",
+        reason: "error",
+        pendingApplyId: "11111111-1111-4111-8111-111111111111",
+      });
       finish();
     });
     await waitFor(() => expect(api.get).toHaveBeenCalledTimes(1));
     const signal = vi.mocked(api.get).mock.calls[0][1]?.signal;
     unmount();
     expect(signal?.aborted).toBe(true);
-    await act(async () => answer({ id: "id-alpha", status: "installed" }));
+    await act(async () =>
+      answer({ id: "11111111-1111-4111-8111-111111111111", status: "installed" }),
+    );
     expect(onFinished).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(["installed", "failed"])(
+    "reconciles an apply submitted before unmount: %s",
+    async (status) => {
+      vi.mocked(api.get).mockResolvedValue({
+        id: "11111111-1111-4111-8111-111111111111",
+        status: "previewed",
+      });
+      const first = renderHook(() => useUpdateAll(() => {}, 1));
+      act(() => first.result.current.start(ITEMS));
+      act(() => queue.onApplyPending?.("11111111-1111-4111-8111-111111111111"));
+      first.unmount();
+      await act(async () => {
+        queue.onProgress("alpha", {
+          phase: "failed",
+          reason: "noAnswer",
+          pendingApplyId: "11111111-1111-4111-8111-111111111111",
+        });
+        finish();
+      });
+      const onFinished = vi.fn();
+      const second = renderHook(() => useUpdateAll(onFinished, 1));
+      expect(second.result.current.pendingApply?.id).toBe("11111111-1111-4111-8111-111111111111");
+      act(() => second.result.current.start(ITEMS));
+      expect(runUpdateQueue).toHaveBeenCalledTimes(1);
+      await waitFor(() => expect(api.get).toHaveBeenCalled());
+      vi.mocked(api.get).mockResolvedValue({ id: "11111111-1111-4111-8111-111111111111", status });
+      await waitFor(() => expect(second.result.current.pendingApply).toBeUndefined());
+      expect(onFinished).toHaveBeenCalledTimes(1);
+      expect(sessionStorage.length).toBe(0);
+      act(() => second.result.current.start(ITEMS));
+      expect(runUpdateQueue).toHaveBeenCalledTimes(2);
+    },
+  );
+
+  it("reconciles an unknown outcome after the detached queue settles without replay", async () => {
+    const id = "11111111-1111-4111-8111-111111111111";
+    vi.mocked(api.get).mockResolvedValue({ id, status: "previewed" });
+    const first = renderHook(() => useUpdateAll(() => {}, 1));
+    act(() => first.result.current.start(ITEMS));
+    const detached = queue;
+    first.unmount();
+    const second = renderHook(() => useUpdateAll(() => {}, 1), { wrapper: StrictMode });
+    expect(second.result.current.status).toBe("running");
+    act(() => second.result.current.start(ITEMS));
+    expect(runUpdateQueue).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      detached.onApplyPending?.(id);
+      detached.onProgress("alpha", { phase: "failed", reason: "noAnswer", pendingApplyId: id });
+      finish();
+    });
+    expect(second.result.current.pendingApply?.id).toBe(id);
+    act(() => second.result.current.start(ITEMS));
+    expect(runUpdateQueue).toHaveBeenCalledTimes(1);
+    vi.mocked(api.get).mockResolvedValue({ id, status: "installed" });
+    await waitFor(() => expect(second.result.current.pendingApply).toBeUndefined());
+    act(() => second.result.current.start(ITEMS));
+    expect(runUpdateQueue).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([404, 410])("releases a discarded apply after remount: %s", async (status) => {
+    sessionStorage.setItem("extensions.pendingBatchApply", "22222222-2222-4222-8222-222222222222");
+    vi.mocked(api.get).mockRejectedValue(new ApiError("Gone", status));
+    const { result } = renderHook(() => useUpdateAll(() => {}, 1));
+    expect(result.current.pendingApply?.id).toBe("22222222-2222-4222-8222-222222222222");
+    await waitFor(() => expect(result.current.pendingApply).toBeUndefined());
+    act(() => result.current.start(ITEMS));
+    expect(runUpdateQueue).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(["../../license", "abc"])(
+    "ignores a malformed saved apply ID without requesting its path: %s",
+    (id) => {
+      sessionStorage.setItem("extensions.pendingBatchApply", id);
+      const { result } = renderHook(() => useUpdateAll(() => {}, 1));
+      expect(result.current.status).toBe("idle");
+      expect(sessionStorage.length).toBe(0);
+      expect(api.get).not.toHaveBeenCalled();
+    },
+  );
+
+  it("mounts when session storage reads are denied", () => {
+    const read = vi
+      .spyOn(Object.getPrototypeOf(sessionStorage), "getItem")
+      .mockImplementation(() => {
+        throw new DOMException("Denied", "SecurityError");
+      });
+    try {
+      const { result } = renderHook(() => useUpdateAll(() => {}, 1));
+      expect(result.current.status).toBe("idle");
+      expect(read).toHaveBeenCalled();
+    } finally {
+      read.mockRestore();
+    }
+  });
+
+  it("releases a terminal apply even when storage cleanup is denied", async () => {
+    sessionStorage.setItem("extensions.pendingBatchApply", "11111111-1111-4111-8111-111111111111");
+    vi.mocked(api.get).mockResolvedValue({
+      id: "11111111-1111-4111-8111-111111111111",
+      status: "installed",
+    });
+    const remove = vi
+      .spyOn(Object.getPrototypeOf(sessionStorage), "removeItem")
+      .mockImplementation(() => {
+        throw new DOMException("Denied", "SecurityError");
+      });
+    try {
+      const { result } = renderHook(() => useUpdateAll(() => {}, 1));
+      await waitFor(() => expect(result.current.pendingApply).toBeUndefined());
+      act(() => result.current.start(ITEMS));
+      expect(runUpdateQueue).toHaveBeenCalledTimes(1);
+    } finally {
+      remove.mockRestore();
+    }
   });
 
   it("calls the newest onFinished", async () => {

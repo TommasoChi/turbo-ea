@@ -3979,6 +3979,7 @@
   "securityLog.fields.cleared": "تم مسحها",
   "securityLog.values.fingerprint_mismatch": "تدرج مكتبة المجتمع مفتاحًا مختلفًا عن المفتاح الذي تم تأكيده",
   "securityLog.values.publisher_key_mismatch": "الناشر موثوق به بالفعل بمفتاح مختلف",
+  "securityLog.values.persistence_failed": "تعذّر على الخادم حفظ تفويض الناشر",
   "securityLog.values.publisher_key_unusable": "المفتاح يخص موقّعًا آخر بالفعل على هذا الخادم",
   "securityLog.values.publisher_set_on_server": "إعداد الخادم يدرج هذا الناشر الآن",
   "securityLog.values.publisher_key_in_use": "يستخدم موقّع آخر في هذه النسخة هذا المفتاح",

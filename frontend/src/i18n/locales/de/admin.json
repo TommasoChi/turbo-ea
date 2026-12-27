@@ -3663,6 +3663,7 @@
   "securityLog.fields.cleared": "Geleert",
   "securityLog.values.fingerprint_mismatch": "die Community-Bibliothek führt einen anderen Schlüssel auf als den bestätigten",
   "securityLog.values.publisher_key_mismatch": "dem Publisher wird bereits mit einem anderen Schlüssel vertraut",
+  "securityLog.values.persistence_failed": "der Server konnte die Freigabe des Publishers nicht speichern",
   "securityLog.values.publisher_key_unusable": "der Schlüssel gehört auf diesem Server bereits einem anderen Signierer",
   "securityLog.values.publisher_set_on_server": "die Servereinstellung führt diesen Publisher jetzt auf",
   "securityLog.values.publisher_key_in_use": "ein anderer Signierer auf dieser Instanz verwendet diesen Schlüssel",
