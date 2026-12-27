@@ -291,7 +291,7 @@ Quando a loja publica uma versão mais recente de uma extensão instalada, o sep
 
 Confirme a seleção para atualizar um pacote de cada vez. Aplicam-se as verificações habituais de assinatura e pré-visualização. Ignoram-se as regressões a versões anteriores e as atualizações sem a licença necessária. Se uma linha da pré-visualização falhar, essa atualização falha. A fila prossegue após uma falha confirmada. Se premir **Parar** ou sair da página, a operação em curso termina e a seguinte não começa.
 
-Se o resultado de uma instalação for incerto, a fila para. Mesmo que feche o resumo, as atualizações permanecem bloqueadas na página aberta até o servidor confirmar o resultado. Verifique as falhas, os itens ignorados e os reinícios necessários antes de recomeçar.
+Se o resultado de uma instalação for incerto, a fila para. As atualizações e as instalações manuais permanecem bloqueadas até o servidor confirmar o resultado. Se fechar o resumo, sair da página ou recarregá-la no mesmo separador do navegador, a página retoma a verificação do ID da instalação sem voltar a enviar a atualização. Verifique as falhas, os itens ignorados e os reinícios necessários antes de recomeçar.
 
 Quando a atualização é aplicada, todas as pessoas que podem usar a extensão recebem uma notificação **Extensão atualizada** no sino e podem abrir a partir dela as mesmas notas de versão. Um pacote de dados da comunidade é a exceção: a sua atualização não envia nenhuma notificação e só os administradores podem ler as suas notas de versão. Está ativa por predefinição e nunca é enviada por e-mail; cada pessoa pode silenciá-la nas suas preferências de notificação.
 

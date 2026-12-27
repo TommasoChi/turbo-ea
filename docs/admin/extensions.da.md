@@ -291,7 +291,7 @@ Når butikken udgiver en nyere version af en installeret udvidelse, viser fanen 
 
 Bekræft valget for at opdatere én pakke ad gangen. De sædvanlige kontroller af signatur og forhåndsvisning gælder hver gang. Nedgraderinger og opdateringer uden nødvendig licens springes over. En fejl på en række i forhåndsvisningen får opdateringen til at mislykkes. Køen fortsætter efter en bekræftet fejl. Trykker du på **Stop** eller forlader siden, afsluttes den aktuelle opdatering, og den næste starter ikke.
 
-Er resultatet af en installation usikkert, stopper køen. Selv hvis du lukker oversigten, forbliver opdateringer blokeret på den åbne side, indtil serveren bekræfter resultatet. Gennemgå fejl, oversprungne elementer og nødvendige genstarter, før du starter igen.
+Er resultatet af en installation usikkert, stopper køen. Opdateringer og manuelle installationer forbliver blokeret, indtil serveren bekræfter resultatet. Hvis du lukker oversigten, forlader siden eller genindlæser den i samme browserfane, genoptager siden kontrollen af installations-id'et uden at indsende opdateringen igen. Gennemgå fejl, oversprungne elementer og nødvendige genstarter, før du starter igen.
 
 Når opdateringen er anvendt, får alle, der kan bruge udvidelsen, en **Udvidelsen er opdateret**-notifikation i klokken og kan åbne de samme udgivelsesnoter derfra. En fællesskabsdatapakke er undtagelsen: dens opdatering sender ingen notifikation, og kun administratorer kan læse dens udgivelsesnoter. Den er slået til som standard og sendes aldrig på e-mail; hver enkelt kan slå den fra under sine notifikationsindstillinger.
 

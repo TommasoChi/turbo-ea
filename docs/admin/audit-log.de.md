@@ -164,6 +164,8 @@ Eine Speicherung, die nichts ändert, wird nicht erfasst, ebenso wenig wie ein B
 | **Architekturentscheidungen** | `admin.adr.recorded` | Eine außerhalb von Turbo EA getroffene Entscheidung, die ohne Unterschriften [als entschieden erfasst](../guide/grc.md#recording-a-past-decision) wurde, mit ihren Daten „Entschieden am“ und „Wirksam ab“ und ihren Entscheidungsträgern |
 | **Betreiberzugang** | `admin.ops.rescue_access.granted`, `.revoked` | Über die [Betriebs-API](ops-api.md) gewährter oder widerrufener Notfallzugang, erfasst neben den bestehenden `ops.*`-Ereignissen |
 
+Bei der Freigabe eines Publishers protokolliert der Server vor dem Speichern des Schlüssels eine erfolgreiche Entscheidung `admin.extension.publisher.trusted`. Schlägt das Speichern fehl, suchen Sie nach einem zweiten Eintrag für denselben Publisher mit dem Ergebnis `failure` und dem Grund `persistence_failed`. Unter **Erweiterungen → Installiert → Vertrauenswürdige Publisher** sehen Sie die aktiven Schlüssel.
+
 ### Datenexporte { #data-exports }
 
 Jedes Mal, wenn Daten die Instanz in großem Umfang verlassen, hält ein `access`-Eintrag fest, wer sie mitgenommen hat, wie viel und in welcher Form. Der Eintrag wird geschrieben, bevor die Datei gesendet wird, sodass auch ein Export, dessen Download nie abgeschlossen wurde, aufgezeichnet ist.

@@ -164,6 +164,8 @@ En gemning, der ikke ændrer noget, registreres ikke, og det gør en bruger, der
 | **Arkitekturbeslutninger** | `admin.adr.recorded` | En beslutning truffet uden for Turbo EA, der er [registreret som truffet](../guide/grc.md#recording-a-past-decision) uden underskrifter, med datoerne Truffet den og Gældende fra samt beslutningstagerne |
 | **Operatøradgang** | `admin.ops.rescue_access.granted`, `.revoked` | Nødadgang tildelt eller tilbagekaldt via [drifts-API'et](ops-api.md), registreret ved siden af de eksisterende `ops.*`-hændelser |
 
+Når en udgiver tildeles tillid, registrerer serveren en vellykket `admin.extension.publisher.trusted`-beslutning, før den gemmer nøglen. Hvis lagringen mislykkes, skal du finde en anden post for samme udgiver med resultatet `failure` og årsagen `persistence_failed`. Se **Udvidelser → Installerede → Betroede udgivere** for at se de aktive nøgler.
+
 ### Dataeksporter { #data-exports }
 
 Hver gang data forlader instansen i bulk, registrerer en `access`-post, hvem der tog dem, hvor meget og i hvilken form. Posten skrives, før filen sendes, så en eksport, hvis download aldrig blev gennemført, står stadig i loggen.

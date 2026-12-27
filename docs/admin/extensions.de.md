@@ -291,7 +291,7 @@ Veröffentlicht der Store eine neuere Version einer installierten Erweiterung, z
 
 Bestätigen Sie die Auswahl, um jeweils ein Paket zu aktualisieren. Die üblichen Signatur- und Vorschauprüfungen gelten für jedes Update. Downgrades und Updates ohne erforderliche Lizenz werden übersprungen. Eine fehlerhafte Vorschauzeile lässt das Update scheitern. Nach einem bestätigten Fehler läuft die Warteschlange weiter. Mit **Stoppen** oder beim Verlassen der Seite endet der aktuelle Vorgang regulär und der nächste startet nicht.
 
-Bei ungewissem Installationsergebnis hält die Warteschlange an. Auch nach Schließen der Zusammenfassung bleiben Updates auf der offenen Seite gesperrt, bis der Server das Ergebnis bestätigt. Prüfen Sie vor dem nächsten Durchlauf Fehler, übersprungene Einträge und nötige Neustarts.
+Bei ungewissem Installationsergebnis hält die Warteschlange an. Updates und manuelle Installationen bleiben gesperrt, bis der Server das Ergebnis bestätigt. Wenn Sie die Zusammenfassung schließen, die Seite verlassen oder sie im selben Browser-Tab neu laden, prüft die Seite die Installations-ID weiter, ohne das Update erneut abzusenden. Prüfen Sie vor dem nächsten Durchlauf Fehler, übersprungene Einträge und nötige Neustarts.
 
 Sobald die Aktualisierung abgeschlossen ist, erhalten alle, die die Erweiterung nutzen können, im Glockensymbol eine Benachrichtigung **Erweiterung aktualisiert** und können daraus dieselben Versionshinweise öffnen. Eine Ausnahme ist ein Community-Datenpaket: Seine Aktualisierung löst keine Benachrichtigung aus, und nur Administratoren können seine Versionshinweise lesen. Sie ist standardmäßig aktiviert und wird nie per E-Mail versendet; jede Person kann sie in ihren Benachrichtigungseinstellungen stummschalten.
 

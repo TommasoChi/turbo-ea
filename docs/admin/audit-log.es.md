@@ -164,6 +164,8 @@ Un guardado que no cambia nada no se registra, como tampoco un usuario que edita
 | **Decisiones de arquitectura** | `admin.adr.recorded` | Una decisión tomada fuera de Turbo EA y [registrada como decidida](../guide/grc.md#recording-a-past-decision) sin firmas, con sus fechas «Decidida el» y «Vigente desde» y sus responsables de la decisión |
 | **Acceso de operador** | `admin.ops.rescue_access.granted`, `.revoked` | Acceso de rescate concedido o revocado a través de la [API de operaciones](ops-api.md), registrado junto a los eventos `ops.*` existentes |
 
+Al conceder confianza a un editor, el servidor registra una decisión `admin.extension.publisher.trusted` satisfactoria antes de guardar la clave. Si falla el guardado, busque otra entrada para el mismo editor con el resultado `failure` y el motivo `persistence_failed`. Consulte **Extensiones → Instaladas → Editores de confianza** para ver las claves activas.
+
 ### Exportaciones de datos { #data-exports }
 
 Cada vez que los datos salen de la instancia de forma masiva, una entrada `access` registra quién se los llevó, cuántos y en qué formato. La entrada se escribe antes de enviar el archivo, así que una exportación cuya descarga nunca terminó también queda registrada.

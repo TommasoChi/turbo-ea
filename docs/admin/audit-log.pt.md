@@ -164,6 +164,8 @@ Uma gravação que não altera nada não é registrada, nem um usuário que edit
 | **Decisões de arquitetura** | `admin.adr.recorded` | Uma decisão tomada fora do Turbo EA e [registada como tomada](../guide/grc.md#recording-a-past-decision) sem assinaturas, com as datas «Decidida em» e «Em vigor desde» e os seus decisores |
 | **Acesso do operador** | `admin.ops.rescue_access.granted`, `.revoked` | Acesso de resgate concedido ou revogado pela [API de operações](ops-api.md), registrado junto aos eventos `ops.*` existentes |
 
+Ao conceder confiança a um publicador, o servidor regista uma decisão `admin.extension.publisher.trusted` bem-sucedida antes de guardar a chave. Se a gravação falhar, procure uma segunda entrada para o mesmo publicador com o resultado `failure` e o motivo `persistence_failed`. Consulte **Extensões → Instaladas → Publicadores de confiança** para ver as chaves ativas.
+
 ### Exportações de dados { #data-exports }
 
 Toda vez que dados saem da instância em massa, uma entrada `access` registra quem os levou, quanto e em que formato. A entrada é gravada antes de o arquivo ser enviado, então uma exportação cujo download nunca terminou também fica registrada.

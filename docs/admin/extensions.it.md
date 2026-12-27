@@ -291,7 +291,7 @@ Quando lo store pubblica una versione più recente di un'estensione installata, 
 
 Conferma la selezione per aggiornare un pacchetto alla volta. Ogni aggiornamento passa per i consueti controlli di firma e anteprima. Vengono saltati i downgrade e gli aggiornamenti per cui manca la licenza richiesta. Se una riga dell’anteprima segnala un errore, l’aggiornamento fallisce. Dopo un errore accertato la coda prosegue. Se premi **Interrompi** o lasci la pagina, l’operazione in corso termina e la successiva non parte.
 
-Se l’esito di un’installazione è incerto, la coda si ferma. Anche se chiudi il riepilogo, gli aggiornamenti sulla pagina aperta restano bloccati finché il server non conferma l’esito. Prima di ricominciare, verifica errori, elementi saltati e riavvii necessari.
+Se l’esito di un’installazione è incerto, la coda si ferma. Gli aggiornamenti e le installazioni manuali restano bloccati finché il server non conferma l’esito. Se chiudi il riepilogo, lasci la pagina o la ricarichi nella stessa scheda del browser, la pagina riprende a controllare l’ID dell’installazione senza inviare nuovamente l’aggiornamento. Prima di ricominciare, verifica errori, elementi saltati e riavvii necessari.
 
 Quando l'aggiornamento viene applicato, tutte le persone che possono usare l'estensione ricevono una notifica **Estensione aggiornata** nella campanella e possono aprire da lì le stesse note di rilascio. Un pacchetto di dati della community fa eccezione: il suo aggiornamento non invia alcuna notifica e solo gli amministratori possono leggerne le note di rilascio. È attiva per impostazione predefinita e non viene mai inviata per e-mail; ognuno può silenziarla nelle proprie preferenze di notifica.
 

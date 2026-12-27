@@ -164,6 +164,8 @@ Un salvataggio che non cambia nulla non viene registrato, né lo è un utente ch
 | **Decisioni di architettura** | `admin.adr.recorded` | Una decisione presa al di fuori di Turbo EA e [registrata come presa](../guide/grc.md#recording-a-past-decision) senza firme, con le date «Decisa il» e «In vigore dal» e i suoi decisori |
 | **Accesso dell'operatore** | `admin.ops.rescue_access.granted`, `.revoked` | Accesso di emergenza concesso o revocato tramite l'[API operativa](ops-api.md), registrato accanto agli eventi `ops.*` esistenti |
 
+Quando viene concessa la fiducia a un publisher, il server registra una decisione `admin.extension.publisher.trusted` riuscita prima di salvare la chiave. Se il salvataggio fallisce, cerca una seconda voce per lo stesso publisher con esito `failure` e motivo `persistence_failed`. Consulta **Estensioni → Installate → Publisher attendibili** per vedere le chiavi attive.
+
 ### Esportazioni di dati { #data-exports }
 
 Ogni volta che i dati lasciano l'istanza in blocco, una voce `access` registra chi li ha presi, quanti e in quale forma. La voce viene scritta prima dell'invio del file, quindi anche un'esportazione il cui download non è mai terminato resta registrata.

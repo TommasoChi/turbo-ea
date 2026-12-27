@@ -164,6 +164,8 @@ Un enregistrement qui ne change rien n'est pas consigné, pas plus qu'un utilisa
 | **Décisions d'architecture** | `admin.adr.recorded` | Une décision prise en dehors de Turbo EA et [enregistrée comme décidée](../guide/grc.md#recording-a-past-decision) sans signatures, avec ses dates « Décidée le » et « En vigueur à partir du » et ses décideurs |
 | **Accès opérateur** | `admin.ops.rescue_access.granted`, `.revoked` | Accès de secours accordé ou révoqué via l'[API d'exploitation](ops-api.md), enregistré à côté des événements `ops.*` existants |
 
+Lorsqu’un publicateur est approuvé, le serveur enregistre une décision `admin.extension.publisher.trusted` réussie avant de sauvegarder la clé. Si la sauvegarde échoue, recherchez une seconde entrée pour le même publicateur avec le résultat `failure` et le motif `persistence_failed`. Consultez **Extensions → Installées → Publicateurs de confiance** pour connaître les clés actives.
+
 ### Exports de données { #data-exports }
 
 Chaque fois que des données quittent l'instance en masse, une entrée `access` enregistre qui les a emportées, en quelle quantité et sous quelle forme. L'entrée est écrite avant l'envoi du fichier, si bien qu'un export dont le téléchargement n'a jamais abouti figure tout de même au journal.

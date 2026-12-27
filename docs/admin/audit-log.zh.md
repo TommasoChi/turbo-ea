@@ -164,6 +164,8 @@ AI 工具通过 MCP 服务器发出的每一次调用在这里都是一个批次
 | **架构决策** | `admin.adr.recorded` | 在 Turbo EA 之外做出、未经签名即[登记为已决定](../guide/grc.md#recording-a-past-decision)的决策，附带其决定日期、生效日期和决策者 |
 | **运维访问** | `admin.ops.rescue_access.granted`, `.revoked` | 通过[运维 API](ops-api.md) 授予或撤销的救援访问，与现有的 `ops.*` 事件一同记录 |
 
+授予发布者信任时，服务器会在保存密钥前记录一条成功的 `admin.extension.publisher.trusted` 决策。如果保存失败，请查找同一发布者的第二条记录，其结果为 `failure`，原因为 `persistence_failed`。请查看**扩展 → 已安装 → 受信任的发布者**，了解哪些密钥处于活动状态。
+
 ### 数据导出 { #data-exports }
 
 每当数据被批量带出实例时，都会有一条 `access` 条目记录是谁带走的、带走了多少以及以何种形式。条目在发送文件之前写入，因此即使某次导出的下载从未完成，它也会留在记录中。
