@@ -7,11 +7,16 @@ to avoid real network requests during tests.
 from __future__ import annotations
 
 import uuid
+from difflib import SequenceMatcher
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
+import httpx
 import pytest
+from fastapi import HTTPException
 from sqlalchemy import select
 
+from app.api.v1 import eol
 from app.core.security import create_access_token
 from app.models.event import Event
 from tests.conftest import (
@@ -566,3 +571,327 @@ class TestEolTypesFollowTheSectionToggle:
         assert [r["card_name"] for r in searched.json()] == ["Platform A"]
         assert hidden.status_code == 400
         assert hidden_search.status_code == 400
+
+
+# ---------------------------------------------------------------
+# Helpers
+# ---------------------------------------------------------------
+
+ALL_URL = "https://endoflife.date/api/all.json"
+
+
+def _upstream(response=None, error=None):
+    """A fake HTTP client, and the patch that hands it to the routes."""
+    client = SimpleNamespace(get=AsyncMock(return_value=response, side_effect=error))
+    return client, patch.object(eol, "_get_client", AsyncMock(return_value=client))
+
+
+def _response(status, body=None, url=ALL_URL):
+    return httpx.Response(status, json=body, request=httpx.Request("GET", url))
+
+
+def _warnings(caplog):
+    return [r.getMessage() for r in caplog.records if r.name == "turboea.eol"]
+
+
+class TestHttpClient:
+    async def test_one_client_is_reused_until_closed(self, monkeypatch):
+        monkeypatch.setattr(eol, "_client", None)
+        first = await eol._get_client()
+        assert first.timeout == httpx.Timeout(15.0)
+        assert await eol._get_client() is first
+        await first.aclose()
+        second = await eol._get_client()
+        assert second is not first and not second.is_closed
+        await second.aclose()
+
+
+class TestProductList:
+    @pytest.fixture
+    def cache(self, monkeypatch):
+        def prime(products, age):
+            monkeypatch.setattr(eol, "_products_cache", products)
+            monkeypatch.setattr(eol, "_products_cache_time", 10_000.0 - age)
+            monkeypatch.setattr("time.time", lambda: 10_000.0)
+
+        return prime
+
+    async def test_a_fresh_cache_answers_without_a_request(self, cache):
+        cache(["old"], 1799.5)
+        client, patched = _upstream(_response(200, ["new"]))
+        with patched:
+            assert await eol._get_all_products() == ["old"]
+        client.get.assert_not_awaited()
+
+    @pytest.mark.parametrize(("cached", "age"), [(["old"], 1800), (None, 0)])
+    async def test_a_stale_or_empty_cache_is_refetched_and_stored(self, cache, cached, age):
+        cache(cached, age)
+        client, patched = _upstream(_response(200, ["new"]))
+        with patched:
+            assert await eol._get_all_products() == ["new"]
+        client.get.assert_awaited_once_with(ALL_URL)
+        assert (eol._products_cache, eol._products_cache_time) == (["new"], 10_000.0)
+
+    async def test_an_error_status_serves_the_stale_copy(self, cache, caplog):
+        cache(["old"], 5000)
+        _client, patched = _upstream(_response(500, ["junk"]))
+        with patched:
+            assert await eol._get_all_products() == ["old"]
+        assert _warnings(caplog) == []
+        assert eol._products_cache == ["old"]
+
+    async def test_an_error_without_a_copy_is_502(self, cache, caplog):
+        cache(None, 0)
+        error = httpx.ConnectError("boom")
+        _client, patched = _upstream(error=error)
+        with patched, pytest.raises(HTTPException) as raised:
+            await eol._get_all_products()
+        assert (raised.value.status_code, raised.value.detail) == (
+            502,
+            "endoflife.date API is unavailable",
+        )
+        assert raised.value.__cause__ is error
+        assert _warnings(caplog) == ["endoflife.date API error: boom"]
+
+
+class TestFuzzyScoring:
+    def test_separators_are_dropped_or_split_on(self):
+        assert eol._normalize("SAP HANA_x-1./y") == "saphanax1y"
+        assert eol._tokenize(" Node.js_Server-x/y ") == ["node", "js", "server", "x", "y"]
+
+    @pytest.mark.parametrize(
+        ("query", "product", "score"),
+        [
+            (" - ", "python", 0.0),
+            (" ", "", 0.0),
+            ("Node.js", "nodejs", 1.0),
+            ("go", "golang", 0.9 + 0.1 * (2 / 6)),
+            ("python3", "python", 0.85),
+        ],
+    )
+    def test_the_fixed_tiers(self, query, product, score):
+        assert eol._fuzzy_score(query, product) == pytest.approx(score)
+
+    @pytest.mark.parametrize(
+        ("query", "product", "a", "b", "token_score"),
+        [
+            # one of two query words is in the product
+            ("apache web", "apache-zzzzzzzzzzzzzzzz", "apacheweb", "apachezzzzzzzzzzzzzzzz", 0.5),
+            # a word matching two product words counts once
+            ("ab zz", "ab-abc-yy", "abzz", "ababcyy", 0.5),
+            # a product word inside a query word matches too
+            ("xpython qq", "python-zzzzzzzzzzzzzzzz", "xpythonqq", "pythonzzzzzzzzzzzzzzzz", 0.5),
+        ],
+    )
+    def test_shared_words_lift_the_score(self, query, product, a, b, token_score):
+        ratio = SequenceMatcher(None, a, b).ratio()
+        assert ratio < token_score
+        assert eol._fuzzy_score(query, product) == pytest.approx(token_score * 0.7 + ratio * 0.3)
+
+    def test_the_spelling_ratio_wins_without_a_shared_word(self):
+        ratio = SequenceMatcher(None, "postgersql", "postgresql").ratio()
+        assert eol._fuzzy_score("postgersql", "postgresql") == pytest.approx(ratio)
+
+
+class TestFuzzyRanking:
+    def test_threshold_is_inclusive_and_best_comes_first(self, monkeypatch):
+        scores = {"a": 0.29, "b": 0.3, "c": 0.9, "d": 0.5}
+        seen = []
+
+        def fake(query, product):
+            seen.append(query)
+            return scores[product]
+
+        monkeypatch.setattr(eol, "_fuzzy_score", fake)
+        assert eol._fuzzy_search("q", list(scores)) == [("c", 0.9), ("d", 0.5), ("b", 0.3)]
+        assert seen == ["q"] * 4
+        assert eol._fuzzy_search("q", list(scores), limit=1) == [("c", 0.9)]
+        assert eol._fuzzy_search("q", list(scores), threshold=0.5) == [("c", 0.9), ("d", 0.5)]
+
+    def test_twenty_results_by_default(self, monkeypatch):
+        monkeypatch.setattr(eol, "_fuzzy_score", lambda q, p: 0.5)
+        names = [f"p{i}" for i in range(25)]
+        assert eol._fuzzy_search("q", names) == [(n, 0.5) for n in names[:20]]
+
+    def test_a_custom_product_takes_its_best_of_title_and_key(self, monkeypatch):
+        scores = {"Title A": 0.2, "a": 0.6, "Title B": 0.9, "b": 0.1, "Title C": 0.4, "c": 0.3}
+        scores |= {"Title D": 0.39, "d": 0.0}
+        monkeypatch.setattr(eol, "_fuzzy_score", lambda q, p: scores[p] if q == "q" else 0.0)
+        products = [(k, f"Title {k.upper()}") for k in "abcd"]
+        assert eol._custom_fuzzy("q", products, 5, 0.4) == [
+            ("b", "Title B", 0.9),
+            ("a", "Title A", 0.6),
+            ("c", "Title C", 0.4),
+        ]
+        assert eol._custom_fuzzy("q", products, 1, 0.4) == [("b", "Title B", 0.9)]
+
+    def test_custom_substring_matches_title_or_key_sorted_by_title(self):
+        products = [("zed", "beta Tool"), ("acme-erp", "Alpha"), ("other", "Gamma")]
+        assert eol._custom_substring("", products) == [
+            ("acme-erp", "Alpha"),
+            ("zed", "beta Tool"),
+            ("other", "Gamma"),
+        ]
+        assert eol._custom_substring("TOOL", products) == [("zed", "beta Tool")]
+        assert eol._custom_substring("ACME", products) == [("acme-erp", "Alpha")]
+        assert eol._custom_substring("nothing", products) == []
+
+
+class TestProductAndCycleLookup:
+    async def test_product_out_reads_in_the_callers_scope(self, monkeypatch):
+        scope = object()
+        wanted = {"key": "b"}
+        load = AsyncMock(return_value=scope)
+        listing = AsyncMock(return_value=[{"key": "a"}, wanted])
+        monkeypatch.setattr(eol.CardReadScope, "load", load)
+        monkeypatch.setattr(eol.custom, "list_products", listing)
+        assert await eol._product_out("db", "user", "b") is wanted
+        load.assert_awaited_once_with("db", "user")
+        listing.assert_awaited_once_with("db", scope)
+        with pytest.raises(HTTPException) as raised:
+            await eol._product_out("db", "user", "c")
+        assert (raised.value.status_code, raised.value.detail) == (
+            404,
+            "Custom EOL product not found",
+        )
+
+    def test_cycle_out_finds_the_id_in_any_spelling(self):
+        first = {"id": "00000000-0000-0000-0000-00000000000a"}
+        second = {"id": "00000000-0000-0000-0000-00000000000b"}
+        product = {"cycles": [first, second]}
+        assert eol._cycle_out(product, second["id"].upper()) is second
+
+    @pytest.mark.parametrize("cycle_id", ["nope", "00000000-0000-0000-0000-00000000000c"])
+    def test_cycle_out_404(self, cycle_id):
+        product = {"cycles": [{"id": "00000000-0000-0000-0000-00000000000a"}]}
+        with pytest.raises(HTTPException) as raised:
+            eol._cycle_out(product, cycle_id)
+        assert (raised.value.status_code, raised.value.detail) == (404, "Cycle not found")
+
+
+# ---------------------------------------------------------------
+# Routes: upstream answers, refusals and permissions
+# ---------------------------------------------------------------
+
+
+async def _user(db, role, permissions):
+    await create_role(db, key=role, label=role, permissions=permissions)
+    return await create_user(db, email=f"{role}@test.com", role=role)
+
+
+class TestProductRoutes:
+    @pytest.mark.parametrize(
+        "path",
+        [
+            "/eol/products",
+            "/eol/products/fuzzy?search=py",
+            "/eol/products/python",
+            "/eol/custom-products",
+            "/eol/custom-products/upstream-matches",
+        ],
+    )
+    async def test_needs_eol_view(self, client, db, path):
+        nobody = await _user(db, "nobody", {})
+        resp = await client.get(f"/api/v1{path}", headers=auth_headers(nobody))
+        assert resp.status_code == 403
+
+    @pytest.mark.parametrize(
+        ("upstream", "status", "detail"),
+        [
+            (404, 404, "Product 'thing' not found"),
+            (500, 502, "endoflife.date API is unavailable"),
+            (None, 502, "endoflife.date API is unavailable"),
+        ],
+    )
+    async def test_cycle_errors(self, client, db, caplog, upstream, status, detail):
+        admin = await _user(db, "admin", {"*": True})
+        url = "https://endoflife.date/api/thing.json"
+        if upstream is None:
+            fake, patched = _upstream(error=httpx.ConnectError("down\nforged"))
+        else:
+            fake, patched = _upstream(_response(upstream, {}, url))
+        with patched:
+            resp = await client.get("/api/v1/eol/products/thing", headers=auth_headers(admin))
+        assert (resp.status_code, resp.json()["detail"]) == (status, detail)
+        fake.get.assert_awaited_once_with(url)
+        warnings = _warnings(caplog)
+        if status == 404:
+            assert warnings == []
+        else:
+            (warning,) = warnings
+            assert warning.startswith("endoflife.date API error for product 'thing': ")
+            assert "\n" not in warning
+
+    async def test_a_404_raised_by_raise_for_status_is_still_a_404(self, client, db):
+        admin = await _user(db, "admin", {"*": True})
+        request = httpx.Request("GET", "https://endoflife.date/api/thing.json")
+        error = httpx.HTTPStatusError(
+            "gone", request=request, response=httpx.Response(404, request=request)
+        )
+        _fake, patched = _upstream(error=error)
+        with patched:
+            resp = await client.get("/api/v1/eol/products/thing", headers=auth_headers(admin))
+        assert (resp.status_code, resp.json()["detail"]) == (404, "Product 'thing' not found")
+
+    async def test_the_list_is_502_when_down_and_capped_at_100(self, client, db):
+        admin = await _user(db, "admin", {"*": True})
+        headers = auth_headers(admin)
+        down = AsyncMock(side_effect=HTTPException(502, "down"))
+        with patch.object(eol, "_get_all_products", down):
+            resp = await client.get("/api/v1/eol/products", headers=headers)
+        assert (resp.status_code, resp.json()["detail"]) == (502, "down")
+        many = AsyncMock(return_value=[f"p{i}" for i in range(150)])
+        with patch.object(eol, "_get_all_products", many):
+            resp = await client.get("/api/v1/eol/products", headers=headers)
+        assert [p["name"] for p in resp.json()] == [f"p{i}" for i in range(100)]
+
+    async def test_mass_search_and_link_need_eol_manage(self, client, db):
+        viewer = await _user(db, "viewer", {"eol.view": True})
+        headers = auth_headers(viewer)
+        search = await client.post("/api/v1/eol/mass-search?type_key=Application", headers=headers)
+        link = await client.post("/api/v1/eol/mass-link", json=[], headers=headers)
+        assert (search.status_code, link.status_code) == (403, 403)
+
+
+class TestMassLinkSkips:
+    async def test_incomplete_unknown_and_unchanged_links_write_nothing(self, client, db):
+        admin = await _user(db, "admin", {"*": True})
+        await create_card_type(db, key="Application", label="Application")
+        same = await create_card(
+            db,
+            card_type="Application",
+            name="Same",
+            attributes={"eol_product": "python", "eol_cycle": "3"},
+        )
+        moved = await create_card(
+            db,
+            card_type="Application",
+            name="Moved",
+            attributes={"eol_product": "python", "eol_cycle": "2", "other": 1},
+        )
+        links = [
+            {"eol_product": "python", "eol_cycle": "3"},
+            {"card_id": str(moved.id), "eol_cycle": "3"},
+            {"card_id": str(moved.id), "eol_product": "python"},
+            {"card_id": str(uuid.uuid4()), "eol_product": "python", "eol_cycle": "3"},
+            {"card_id": str(same.id), "eol_product": "python", "eol_cycle": "3"},
+            {"card_id": str(moved.id), "eol_product": "python", "eol_cycle": "3"},
+        ]
+        resp = await client.post("/api/v1/eol/mass-link", json=links, headers=auth_headers(admin))
+        assert resp.status_code == 200
+        assert resp.json() == {"updated": [str(moved.id)], "count": 1}
+        await db.refresh(moved)
+        assert moved.attributes == {"eol_product": "python", "eol_cycle": "3", "other": 1}
+        events = await db.execute(select(Event).where(Event.card_id.in_([same.id, moved.id])))
+        (event,) = events.scalars().all()
+        assert (event.event_type, event.card_id, event.user_id) == (
+            "card.updated",
+            moved.id,
+            admin.id,
+        )
+        assert event.data["source"] == "eol_mass_link"
+        assert event.data["id"] == str(moved.id)
+        assert event.data["changes"]["attributes"] == {
+            "old": {"eol_product": "python", "eol_cycle": "2", "other": 1},
+            "new": {"eol_product": "python", "eol_cycle": "3", "other": 1},
+        }

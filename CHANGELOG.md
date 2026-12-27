@@ -21,6 +21,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - Public portals check that the requested view and module are available. Search uses names and visible descriptions only. [Upstream #1552](https://github.com/vincentmakes/turbo-ea/pull/1552)
 - The security policy explains when to request a CVE and requires explicit approval before publication. [Upstream #1554](https://github.com/vincentmakes/turbo-ea/pull/1554)
 
+## [2.253.1] - 2026-12-26
+
+### Fixed
+
+- Saved reports and saved inventory views: opening, changing or deleting one with a malformed id answers "not found" instead of a server error.
+
+### Security
+
+- Saved reports and saved inventory views: changing one from shared to private or public ends its sharing. The upgrade applies the same rule to existing reports and views.
+
 ## [2.253.0] - 2026-12-23
 
 ### Added

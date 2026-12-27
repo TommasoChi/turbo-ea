@@ -22,6 +22,9 @@ from app.services.dashboard_defaults import (
     SOURCE_SERIES,
     TWO_DIMENSION_CHARTS,
     WIDGET_TYPES,
+    _chart,
+    _kpi,
+    _w,
     default_widgets,
 )
 from app.services.dashboard_service import seed_dashboards, widget_config_problem
@@ -262,7 +265,7 @@ def test_the_workspace_and_admin_tabs():
 
 def test_default_widgets_is_a_copy():
     first = default_widgets("overview")
-    assert first is not None
+    assert first == DEFAULT_DASHBOARDS["overview"]["widgets"]
     first[0]["layout"]["x"] = 99
     assert DEFAULT_DASHBOARDS["overview"]["widgets"][0]["layout"]["x"] == 0
     assert default_widgets("overview")[0]["layout"]["x"] == 0
@@ -332,3 +335,43 @@ async def test_seed_is_insert_only(db):
     assert overview.widgets == []
     assert overview.name == "Home"
     assert len((await db.execute(select(Dashboard))).scalars().all()) == 3
+
+
+# The helpers run at import time, so only a direct call pins what they build.
+
+
+def test_a_widget_is_built_with_every_part_in_its_place():
+    assert _w("id-1", "my_roles", 1, 2, 3, 4) == {
+        "id": "id-1",
+        "type": "my_roles",
+        "title": None,
+        "config": {},
+        "layout": {"x": 1, "y": 2, "w": 3, "h": 4},
+    }
+    config = {"max_rows": 5}
+    assert _w("id-2", "recent_activity", 5, 6, 7, 8, config)["config"] is config
+
+
+def test_a_kpi_is_two_rows_high_and_names_its_metric():
+    assert _kpi("k", "favorites", 3, 4, 5) == {
+        "id": "k",
+        "type": "kpi",
+        "title": None,
+        "config": {"metric": "favorites"},
+        "layout": {"x": 3, "y": 4, "w": 5, "h": 2},
+    }
+
+
+def test_a_chart_is_five_rows_high_drillable_and_titled_by_key():
+    assert _chart("c", "type", "bar", "dashboard.cardsByType", 1, 2, 7) == {
+        "id": "c",
+        "type": "chart",
+        "title": None,
+        "config": {
+            "query": {"group_by": "type"},
+            "chart": "bar",
+            "drill": True,
+            "title_key": "dashboard.cardsByType",
+        },
+        "layout": {"x": 1, "y": 2, "w": 7, "h": 5},
+    }

@@ -7474,7 +7474,9 @@ async def save_inventory_view(
             permission) or "shared"; on an update only the owner may change
             it (else ``visibility_not_allowed``: call again without it).
             Empty (default) means "private" for a
-            new view and "keep as is" for an update.
+            new view and "keep as is" for an update. Changing a shared view to
+            private or public removes the people it was shared with; this tool
+            cannot add them back.
         columns: Optional grid column keys to show (omitted: unchanged on
             an update). A key ``via:<line>:<hop path>`` adds a column with,
             per row, the cards at one step of the query that made the row
@@ -7544,11 +7546,16 @@ async def save_inventory_view(
     ) as batch:
         client = batch.client()
         if dry_run:
+            removed = 0
             if view_id:
-                problem = _view_problem(await client.get("/bookmarks"), view_id)
+                views = await client.get("/bookmarks")
+                problem = _view_problem(views, view_id)
                 if problem is not None:
                     batch.summary = {"status": "rejected", "error": problem}
                     return _fmt({"error": problem, "hint": _VIEW_HINT, **_preview_fields(batch)})
+                view = next(v for v in views if str(v.get("id")) == view_id)
+                if (visibility or view.get("visibility")) != "shared":
+                    removed = len(view.get("shared_with") or [])
             try:
                 sample = await client.get(
                     "/cards", params={"query": _compact_json(query), "page_size": 5}
@@ -7561,17 +7568,23 @@ async def save_inventory_view(
             sample = sample if isinstance(sample, dict) else {}
             total = sample.get("total")
             batch.summary = {"status": "previewed", "view_id": view_id or None, "matches": total}
+            note = (
+                "Preview built by the MCP server: the query was validated by "
+                "running it (GET /cards?query=); nothing was saved. Call again "
+                "with dry_run=False to save the view."
+            )
+            if removed:
+                note += (
+                    f" Saving removes the people the view is shared with ({removed}); "
+                    "this tool cannot add them back."
+                )
             return _fmt(
                 {
                     "dry_run": True,
                     ("would_update" if view_id else "would_create"): payload,
                     "matches": total,
                     "sample": [item.get("name") for item in sample.get("items") or []],
-                    "note": (
-                        "Preview built by the MCP server: the query was validated by "
-                        "running it (GET /cards?query=); nothing was saved. Call again "
-                        "with dry_run=False to save the view."
-                    ),
+                    "note": note,
                     **_preview_fields(batch),
                 }
             )

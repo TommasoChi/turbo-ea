@@ -2,7 +2,9 @@ from __future__ import annotations
 
 import pytest
 
+from app.api.v1.cost_item_types import _warm_template
 from app.core.permissions import VIEWER_PERMISSIONS
+from app.services import cost_import_template
 from tests.conftest import auth_headers, create_role, create_user
 
 BASE = "/api/v1/metamodel/cost-item-types"
@@ -87,3 +89,52 @@ async def test_patch_with_null_fields_changes_nothing_and_logs_nothing(client, e
     assert r.status_code == 200 and r.json()["label"] == "Licences"
     rows = (await db.execute(select(AuditLogEntry).where(AuditLogEntry.action == action))).all()
     assert rows == []
+
+
+async def test_patch_trims_the_label_and_drops_blank_translations(client, env):
+    h = auth_headers(env["admin"])
+    await client.post(BASE, json={"key": "lic", "label": "L"}, headers=h)
+    r = await client.patch(
+        f"{BASE}/lic",
+        json={"label": " Licences ", "translations": {"it": " Licenze ", "fr": "  "}},
+        headers=h,
+    )
+    assert r.status_code == 200
+    assert (r.json()["label"], r.json()["translations"]) == ("Licences", {"it": "Licenze"})
+
+
+class TestWarmTemplate:
+    """``_warm_template`` builds the import workbook ahead of the next download."""
+
+    async def test_commits_the_read_before_building_the_workbook(self, monkeypatch):
+        calls: list[tuple] = []
+        snapshot = ("snapshot",)
+
+        class Session:
+            async def commit(self):
+                calls.append(("commit",))
+
+        async def catalogue_snapshot(db):
+            calls.append(("snapshot", db))
+            return snapshot
+
+        async def template_bytes(value):
+            calls.append(("build", value))
+            return b""
+
+        monkeypatch.setattr(cost_import_template, "catalogue_snapshot", catalogue_snapshot)
+        monkeypatch.setattr(cost_import_template, "template_bytes", template_bytes)
+        db = Session()
+        await _warm_template(db)
+        assert calls == [("snapshot", db), ("commit",), ("build", snapshot)]
+
+    async def test_a_failure_is_logged_and_swallowed(self, monkeypatch, caplog):
+        async def broken(db):
+            raise RuntimeError("boom")
+
+        monkeypatch.setattr(cost_import_template, "catalogue_snapshot", broken)
+        await _warm_template(None)
+        (record,) = [r for r in caplog.records if r.name == "app.api.v1.cost_item_types"]
+        assert record.levelname == "ERROR"
+        assert record.getMessage() == "Could not warm cost import template"
+        assert str(record.exc_info[1]) == "boom"
