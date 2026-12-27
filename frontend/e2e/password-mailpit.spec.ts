@@ -201,7 +201,11 @@ test("Mailpit delivers single-use invitations and password resets", async ({
     await gotoApp(page, "/");
     await recoveryLink.click();
     await expect(page).toHaveURL("/auth/forgot-password");
-    await page.getByLabel(t("auth:forgotPassword.email")).fill(email);
+    // The URL can change while the login form still shows the same Email label.
+    await expect(page.getByRole("heading", { name: t("auth:forgotPassword.title") })).toBeVisible();
+    const recoveryEmail = page.getByLabel(t("auth:forgotPassword.email"));
+    await recoveryEmail.fill(email);
+    await expect(recoveryEmail).toHaveValue(email);
     await post(page, "forgot-password", () =>
       page.getByRole("button", { name: t("auth:forgotPassword.submit") }).click(),
     );
