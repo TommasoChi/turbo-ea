@@ -503,7 +503,9 @@ Ad esempio, un principio «Acquistare SaaS» farebbe sì che l'IA segnali le app
 
 ![Grafo del metamodello](../assets/img/it/38_grafo_metamodello.png)
 
-La scheda **Grafo del metamodello** mostra un diagramma SVG visivo di tutti i tipi di card e i loro tipi di relazione. Questa è una visualizzazione di sola lettura che aiuta a comprendere le connessioni nel vostro metamodello a colpo d'occhio.
+Il **Grafo del metamodello** raggruppa i tipi visibili per categoria. Segui una freccia verso la destinazione per leggere la relazione. I collegamenti possono attraversare livelli, passare sopra una riga o tornare allo stesso tipo; quelli paralleli hanno etichette separate.
+
+Passa su un tipo per evidenziarne i collegamenti o su un’etichetta per seguire una linea. Scorri il modello; usa **Tab** per selezionare un tipo e **Invio** o **Spazio** per aprirne i dettagli. Nomi e verbi lunghi possono essere abbreviati nel disegno; il testo completo è nel suggerimento.
 
 <div id="regolamenti-di-conformita" markdown="1">
 

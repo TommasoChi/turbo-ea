@@ -36,3 +36,7 @@ python scripts/extension-tools/teax.py pack "$SRC" --key-file "$SIGNING_KEY_FILE
 ## 发布到社区库 {: #publishing-to-the-community-library }
 
 发布是可选操作，与内部安装相互独立。版本获接受 48 小时后，公共库会提供该版本。管理员必须明确启用目录。数据包只能添加获准的数据。若要使用某个发布者的代码，必须单独将该发布者设为可信。请参阅[社区库](extensions.md#community-library)。
+
+使用自己的密钥签署完整扩展。标识符 `local-<publisher>--<name>` 将包绑定到发布者。请操作员在 `EXTENSION_LOCAL_PUBLIC_KEYS` 中注册 `<publisher>=<key>`；如果启用了页面授权，也可通过独立渠道分享指纹。管理员在[信任发布者](extensions.md#trusting-a-publisher)之前会核对指纹。授权和安装需要分别决定。
+
+如果签名验证失败，请检查 Community 配置、密钥和指纹。撤回可能阻止通过目录分发。移除信任会阻止使用该密钥进行新的安装和更新。后端重启时会再次验证签名，并保留无法加载的扩展的数据。

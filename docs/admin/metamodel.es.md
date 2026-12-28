@@ -503,7 +503,9 @@ Por ejemplo, un principio «Comprar SaaS» haría que la IA señale aplicaciones
 
 ![Grafo del Metamodelo](../assets/img/es/38_grafo_metamodelo.png)
 
-La pestaña **Grafo del Metamodelo** muestra un diagrama SVG visual de todos los tipos de fichas y sus tipos de relación. Esta es una visualización de solo lectura que ayuda a comprender las conexiones en su metamodelo de un vistazo.
+El **grafo del metamodelo** agrupa los tipos visibles por categoría. Sigue una flecha hasta su destino para leer la relación. Los enlaces pueden cruzar capas, pasar sobre una fila o volver al mismo tipo; los enlaces paralelos tienen etiquetas separadas.
+
+Pasa el cursor sobre un tipo para destacar sus conexiones o sobre una etiqueta para seguir una línea. Desplázate por el modelo. Usa **Tab** para enfocar un tipo y **Entrar** o **Espacio** para abrir sus detalles. Los nombres y verbos largos pueden abreviarse; la ayuda emergente muestra el texto completo.
 
 <div id="regulaciones-de-cumplimiento" markdown="1">
 

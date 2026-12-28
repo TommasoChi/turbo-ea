@@ -27,10 +27,15 @@ REVIEWED = {
         "DELETE /admin/workspace/import/{transfer_id}",
         "POST /admin/workspace/import/{transfer_id}/apply",
     ),
+    "admin.trust_extension_publishers": (
+        "POST /admin/extensions/community/publishers",
+        "DELETE /admin/extensions/community/publishers/{publisher}",
+    ),
     "admin.manage_extensions": (
         "GET /admin/extensions",
         "GET /admin/extensions/community/catalog",
         "POST /admin/extensions/community/install",
+        "GET /admin/extensions/community/publishers",
         "GET /admin/extensions/install",
         "POST /admin/extensions/install",
         "GET /admin/extensions/install/{install_id}",

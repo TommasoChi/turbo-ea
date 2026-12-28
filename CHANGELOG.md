@@ -5,6 +5,22 @@ All notable changes to Turbo EA are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [2.255.0] - 2026-12-27
+
+### Added
+
+- **Update all** applies eligible Store updates one at a time and shows which updates need a licence. The Store stays off by default and internal extensions stay outside it. [Upstream #1551](https://github.com/vincentmakes/turbo-ea/pull/1551)
+- **Trusted publishers** lists signing keys on the Installed tab. Authorising publishers from the page is off by default and requires a separate permission. Server keys remain read-only. [Upstream #1559](https://github.com/vincentmakes/turbo-ea/pull/1559)
+
+### Fixed
+
+- The metamodel graph makes room for crowded relations and keeps translated labels on their lines. [Upstream #1557](https://github.com/vincentmakes/turbo-ea/pull/1557)
+
+### Security
+
+- Public portals check that the requested view and module are available. Search uses names and visible descriptions only. [Upstream #1552](https://github.com/vincentmakes/turbo-ea/pull/1552)
+- The security policy explains when to request a CVE and requires explicit approval before publication. [Upstream #1554](https://github.com/vincentmakes/turbo-ea/pull/1554)
+
 ## [2.254.0] - 2026-12-26
 
 ### Added

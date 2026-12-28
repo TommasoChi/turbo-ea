@@ -3,8 +3,10 @@ import {
   canBuy,
   canBuyMonthly,
   canTrial,
+  installsWithoutLicence,
   isUpdate,
   licensingRelevant,
+  pendingStoreUpdates,
   showFreeLabel,
   showPrice,
   storeFilterTags,
@@ -351,5 +353,83 @@ describe("showPrice", () => {
     expect(showPrice({ free: false }, false)).toBe(true);
     expect(showPrice({}, false)).toBe(true);
     expect(showPrice({ free: false }, true)).toBe(true);
+  });
+});
+
+describe("installsWithoutLicence", () => {
+  it("is true for a free listing whatever its entitlement says", () => {
+    expect(installsWithoutLicence({ ...PAID, free: true })).toBe(true);
+  });
+
+  it.each([
+    ["free", true],
+    ["active", true],
+    ["grace", true],
+    ["expired", false],
+    ["unlicensed", false],
+  ] as const)("reads the entitlement %s as %s", (state, expected) => {
+    expect(installsWithoutLicence({ ...PAID, entitlement_state: state })).toBe(expected);
+  });
+});
+
+describe("pendingStoreUpdates", () => {
+  const catalog = (items: StoreItem[], reachable = true): StoreCatalog => ({
+    configured: true,
+    reachable,
+    store_url: "https://store.test",
+    items,
+  });
+  const update = (key: string, over: Partial<StoreItem> = {}): StoreItem => ({
+    ...PAID,
+    key,
+    version: "1.1.0",
+    installed_version: "1.0.0",
+    update_available: true,
+    entitlement_state: "free",
+    ...over,
+  });
+
+  it("splits the pending updates by whether they need a license first, in order", () => {
+    const alpha = update("alpha");
+    const beta = update("beta", { entitlement_state: "expired" });
+    const gamma = update("gamma", { entitlement_state: "active" });
+    expect(pendingStoreUpdates(catalog([alpha, beta, gamma]))).toEqual({
+      runnable: [alpha, gamma],
+      needsLicence: [beta],
+    });
+  });
+
+  it("leaves out what is current, not installed, or a service", () => {
+    expect(
+      pendingStoreUpdates(
+        catalog([
+          update("current", { update_available: false }),
+          update("absent", { installed_version: null }),
+          update("service", { service: true }),
+        ]),
+      ),
+    ).toEqual({ runnable: [], needsLicence: [] });
+  });
+
+  it("queues only eligible installed packages in catalogue order", () => {
+    const { runnable, needsLicence } = pendingStoreUpdates(
+      catalog([
+        update("free"),
+        update("new", { installed_version: null }),
+        update("active", { entitlement_state: "active" }),
+        update("expired", { entitlement_state: "expired" }),
+        update("service", { service: true }),
+        update("grace", { entitlement_state: "grace" }),
+        update("unlicensed", { entitlement_state: "unlicensed" }),
+      ]),
+    );
+    expect(runnable.map((x) => x.key)).toEqual(["free", "active", "grace"]);
+    expect(needsLicence.map((x) => x.key)).toEqual(["expired", "unlicensed"]);
+  });
+
+  it("offers nothing without a reachable catalogue", () => {
+    const none = { runnable: [], needsLicence: [] };
+    expect(pendingStoreUpdates(null)).toEqual(none);
+    expect(pendingStoreUpdates(catalog([update("alpha")], false))).toEqual(none);
   });
 });

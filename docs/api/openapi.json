@@ -7379,6 +7379,11 @@
             ],
             "title": "Fetched At"
           },
+          "in_app_trust": {
+            "default": false,
+            "title": "In App Trust",
+            "type": "boolean"
+          },
           "items": {
             "default": [],
             "items": {
@@ -7523,6 +7528,21 @@
               }
             ],
             "title": "Publisher Trust"
+          },
+          "publisher_trust_source": {
+            "anyOf": [
+              {
+                "enum": [
+                  "server",
+                  "app"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Publisher Trust Source"
           },
           "report_url": {
             "anyOf": [
@@ -13351,6 +13371,17 @@
               }
             ],
             "title": "Publisher"
+          },
+          "publisher_trusted": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Publisher Trusted"
           },
           "revoked": {
             "anyOf": [
@@ -24797,6 +24828,110 @@
         "title": "ProviderCandidateOut",
         "type": "object"
       },
+      "PublisherExtensionOut": {
+        "properties": {
+          "key": {
+            "maxLength": 64,
+            "title": "Key",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 255,
+            "title": "Name",
+            "type": "string"
+          },
+          "version": {
+            "maxLength": 32,
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "name",
+          "version"
+        ],
+        "title": "PublisherExtensionOut",
+        "type": "object"
+      },
+      "PublisherPermissionError": {
+        "additionalProperties": false,
+        "properties": {
+          "detail": {
+            "const": "Insufficient permissions",
+            "title": "Detail",
+            "type": "string"
+          }
+        },
+        "required": [
+          "detail"
+        ],
+        "title": "PublisherPermissionError",
+        "type": "object"
+      },
+      "PublisherRefusalDetail": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "enum": [
+              "in_app_trust_disabled",
+              "not_a_full_extension",
+              "fingerprint_mismatch",
+              "publisher_key_mismatch",
+              "publisher_key_unusable",
+              "publisher_set_on_server",
+              "publisher_not_trusted",
+              "community_disabled",
+              "not_in_catalogue",
+              "revoked",
+              "catalogue_unreachable"
+            ],
+            "title": "Code",
+            "type": "string"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "message"
+        ],
+        "title": "PublisherRefusalDetail",
+        "type": "object"
+      },
+      "PublisherRefusalError": {
+        "additionalProperties": false,
+        "properties": {
+          "detail": {
+            "$ref": "#/components/schemas/PublisherRefusalDetail"
+          }
+        },
+        "required": [
+          "detail"
+        ],
+        "title": "PublisherRefusalError",
+        "type": "object"
+      },
+      "PublisherWritePermissionError": {
+        "additionalProperties": false,
+        "properties": {
+          "detail": {
+            "enum": [
+              "Insufficient permissions",
+              "Cross-origin request refused"
+            ],
+            "title": "Detail",
+            "type": "string"
+          }
+        },
+        "required": [
+          "detail"
+        ],
+        "title": "PublisherWritePermissionError",
+        "type": "object"
+      },
       "RateLimitError": {
         "properties": {
           "error": {
@@ -31534,6 +31669,113 @@
         "title": "TranslateRequest",
         "type": "object"
       },
+      "TrustPublisherIn": {
+        "properties": {
+          "fingerprint": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Fingerprint",
+            "type": "string"
+          },
+          "key": {
+            "maxLength": 64,
+            "minLength": 2,
+            "pattern": "^[a-z0-9][a-z0-9-]{1,63}$",
+            "title": "Key",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "fingerprint"
+        ],
+        "title": "TrustPublisherIn",
+        "type": "object"
+      },
+      "TrustedPublisherOut": {
+        "properties": {
+          "extensions": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/PublisherExtensionOut"
+            },
+            "title": "Extensions",
+            "type": "array"
+          },
+          "fingerprint": {
+            "maxLength": 79,
+            "minLength": 79,
+            "pattern": "^[0-9a-f]{4}(?: [0-9a-f]{4}){15}$",
+            "title": "Fingerprint",
+            "type": "string"
+          },
+          "publisher": {
+            "maxLength": 39,
+            "minLength": 1,
+            "pattern": "^[a-z0-9](?:[a-z0-9]|-(?=[a-z0-9])){0,38}(?![\\s\\S])",
+            "title": "Publisher",
+            "type": "string"
+          },
+          "source": {
+            "enum": [
+              "server",
+              "app"
+            ],
+            "title": "Source",
+            "type": "string"
+          },
+          "trusted_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trusted At"
+          },
+          "trusted_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trusted By"
+          }
+        },
+        "required": [
+          "publisher",
+          "fingerprint",
+          "source"
+        ],
+        "title": "TrustedPublisherOut",
+        "type": "object"
+      },
+      "TrustedPublishersOut": {
+        "properties": {
+          "in_app_trust": {
+            "title": "In App Trust",
+            "type": "boolean"
+          },
+          "items": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/TrustedPublisherOut"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "in_app_trust"
+        ],
+        "title": "TrustedPublishersOut",
+        "type": "object"
+      },
       "TurboLensAnalysisRunOut": {
         "properties": {
           "analysis_type": {
@@ -34907,6 +35149,308 @@
           }
         ],
         "summary": "Install From Community",
+        "tags": [
+          "Extensions"
+        ]
+      }
+    },
+    "/api/v1/admin/extensions/community/publishers": {
+      "get": {
+        "description": "The publishers whose extensions this instance accepts, and what each installed.\n\nWhile trusting on this page is switched off, only server entries are\ntrusted and only they are listed.",
+        "operationId": "list_trusted_publishers_api_v1_admin_extensions_community_publishers_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrustedPublishersOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationError"
+                }
+              }
+            },
+            "description": "Authentication required"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublisherPermissionError"
+                }
+              }
+            },
+            "description": "Requires admin.manage_extensions"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InternalServerError"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          },
+          {
+            "SessionCookie": []
+          }
+        ],
+        "summary": "List Trusted Publishers",
+        "tags": [
+          "Extensions"
+        ]
+      },
+      "post": {
+        "description": "Trust the publisher of a community catalogue entry.\n\nThe key trusted is the one the catalogue lists, read afresh; the posted\nfingerprint must be that key's. Trusting a publisher again with the same\nkey changes nothing and answers 200.",
+        "operationId": "trust_community_publisher_api_v1_admin_extensions_community_publishers_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TrustPublisherIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrustedPublisherOut"
+                }
+              }
+            },
+            "description": "Already trusted"
+          },
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrustedPublisherOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublisherRefusalError"
+                }
+              }
+            },
+            "description": "not_a_full_extension or publisher_key_unusable"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationError"
+                }
+              }
+            },
+            "description": "Authentication required"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/PublisherWritePermissionError"
+                    },
+                    {
+                      "$ref": "#/components/schemas/PublisherRefusalError"
+                    }
+                  ],
+                  "title": "Response 403 Trust Community Publisher Api V1 Admin Extensions Community Publishers Post"
+                }
+              }
+            },
+            "description": "RBAC or cross-origin cookie denial (string detail), or in_app_trust_disabled (code/message detail)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublisherRefusalError"
+                }
+              }
+            },
+            "description": "community_disabled or not_in_catalogue"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublisherRefusalError"
+                }
+              }
+            },
+            "description": "fingerprint_mismatch, publisher_key_mismatch, publisher_set_on_server, or revoked"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitError"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InternalServerError"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublisherRefusalError"
+                }
+              }
+            },
+            "description": "catalogue_unreachable"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          },
+          {
+            "SessionCookie": []
+          }
+        ],
+        "summary": "Trust Community Publisher",
+        "tags": [
+          "Extensions"
+        ]
+      }
+    },
+    "/api/v1/admin/extensions/community/publishers/{publisher}": {
+      "delete": {
+        "description": "Remove a publisher trusted on this page.\n\nIts installed extensions keep their files and data but do not load at the\nnext start. A publisher listed in ``EXTENSION_LOCAL_PUBLIC_KEYS`` can only\nbe removed there.",
+        "operationId": "untrust_community_publisher_api_v1_admin_extensions_community_publishers__publisher__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "publisher",
+            "required": true,
+            "schema": {
+              "maxLength": 39,
+              "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+              "title": "Publisher",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationError"
+                }
+              }
+            },
+            "description": "Authentication required"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublisherWritePermissionError"
+                }
+              }
+            },
+            "description": "Requires admin.trust_extension_publishers; cross-origin cookie writes refused"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublisherRefusalError"
+                }
+              }
+            },
+            "description": "publisher_not_trusted"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublisherRefusalError"
+                }
+              }
+            },
+            "description": "publisher_set_on_server"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InternalServerError"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          },
+          {
+            "SessionCookie": []
+          }
+        ],
+        "summary": "Untrust Community Publisher",
         "tags": [
           "Extensions"
         ]
@@ -95998,7 +96542,7 @@
     },
     "/api/v1/web-portals/public/{slug}/cards": {
       "get": {
-        "description": "Public endpoint: returns cards for a published portal with optional filtering.\n\nEach card carries only what the portal's page shows (``card_config.toggles``),\nand a filter or sort on anything else is ignored: a filtered ``total`` would\notherwise reveal the value the page hides. A visitor filters with\n``filters`` (or the legacy parameters ``subtype``, ``tag_ids``,\n``attr_filters``, ``relation_filters``, ``related_type`` / ``related_id``);\nboth are cut to the portal's ``visitor_filters.allowed`` and, when both\nare sent, both apply.",
+        "description": "Public endpoint: returns cards for a published portal with optional filtering.\n\nA card-list route: a portal published with any other view answers 404.\n\nEach card carries only what the portal's page shows (``card_config.toggles``),\nand a filter or sort on anything else is ignored: a filtered ``total`` would\notherwise reveal the value the page hides. ``search`` matches the card name,\nand the description while the portal shows it. A visitor filters with\n``filters`` (or the legacy parameters ``subtype``, ``tag_ids``,\n``attr_filters``, ``relation_filters``, ``related_type`` / ``related_id``);\nboth are cut to the portal's ``visitor_filters.allowed`` and, when both\nare sent, both apply.",
         "operationId": "get_public_portal_cards_api_v1_web_portals_public__slug__cards_get",
         "parameters": [
           {
@@ -96511,7 +97055,7 @@
     },
     "/api/v1/web-portals/public/{slug}/relation-options": {
       "get": {
-        "description": "Return card name/id pairs for a given type, for filter dropdowns.\n\nM-7: Only returns cards that are actually related to at least one card\nvisible through the portal (matching the portal's card_type and filters),\nand only through a relation type the portal shows: the page offers this\nfilter for those alone, and any other answer would publish the names of\ncards the portal hides.",
+        "description": "Return card name/id pairs for a given type, for filter dropdowns.\n\nA card-list route: a portal published with any other view answers 404.\n\nM-7: Only returns cards that are actually related to at least one card\nvisible through the portal (matching the portal's card_type and filters),\nand only through a relation type the portal shows: the page offers this\nfilter for those alone, and any other answer would publish the names of\ncards the portal hides.",
         "operationId": "get_public_portal_relation_options_api_v1_web_portals_public__slug__relation_options_get",
         "parameters": [
           {

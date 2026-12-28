@@ -163,6 +163,23 @@ class TestPublicPortalCards:
         await db.flush()
         assert (await client.get(url)).status_code == 404
 
+    @pytest.mark.parametrize("view", ["ppm_portfolio", "process_navigator"])
+    async def test_logo_checks_view_before_card_id_validation(
+        self, client, db, portal_env, portal_logo, monkeypatch, view
+    ):
+        from app.api.v1 import web_portals
+
+        portal_env["portal"].view = view
+        await db.flush()
+
+        def unexpected_id_validation(*args, **kwargs):
+            raise AssertionError("Card ID validation ran before the published-view check")
+
+        monkeypatch.setattr(web_portals, "path_uuid_or_404", unexpected_id_validation)
+        response = await client.get("/api/v1/web-portals/public/app-portal/cards/not-a-uuid/logo")
+        assert response.status_code == 404
+        assert response.json()["detail"] == "Portal not found"
+
     async def test_preset_keeps_visible_logos(self, client, db, portal_env, portal_logo):
         portal_env["portal"].filters = {"card_filters": {"subtypeFilters": ["Microservice"]}}
         await db.flush()
@@ -238,8 +255,11 @@ class TestPublicPortalCards:
         assert data["total"] == 1
         assert data["items"][0]["name"] == "Salesforce"
 
-    async def test_search_matches_the_alias(self, client, db, portal_env):
-        """Every card search box matches the same three texts (#1108)."""
+    async def test_search_does_not_match_the_alias(self, client, db, portal_env):
+        """A portal searches only what it shows, and it never shows an alias.
+
+        The in-app search boxes do match it (#1108).
+        """
         admin = portal_env["admin"]
         await create_card(
             db, card_type="Application", name="Salesforce", alias="CRM-v2", user_id=admin.id
@@ -247,6 +267,11 @@ class TestPublicPortalCards:
         await create_card(db, card_type="Application", name="SAP ERP", user_id=admin.id)
 
         resp = await client.get("/api/v1/web-portals/public/app-portal/cards?search=CRM-v2")
+        data = resp.json()
+        assert data["total"] == 0
+        assert data["items"] == []
+
+        resp = await client.get("/api/v1/web-portals/public/app-portal/cards?search=Salesforce")
         data = resp.json()
         assert data["total"] == 1
         assert data["items"][0]["name"] == "Salesforce"

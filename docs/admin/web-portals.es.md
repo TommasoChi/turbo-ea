@@ -138,6 +138,14 @@ El **modo SSO** reutiliza el inicio de sesión único ya configurado en **Admin 
 !!! note
     **Iniciar sesión con SSO** solo se puede elegir cuando el inicio de sesión único está configurado. Reutiliza la misma URI de redirección que el inicio de sesión normal (`/auth/callback`) en tu proveedor de identidad, por lo que **no se necesita configuración adicional** — si funciona el inicio de sesión, funciona el SSO del portal. Los visitantes con una sesión activa en el proveedor de identidad inician sesión automáticamente, sin hacer clic. Despublicar un portal revoca el acceso de inmediato en todos los modos.
 
+### Buena práctica: limitar quién puede llegar a un portal
+
+Un portal publica datos de tu repositorio de arquitectura, así que decide quién puede llegar a él del mismo modo que para el propio Turbo EA (consulta [Exposición en la red](../getting-started/setup.md#exposicion-en-la-red)).
+
+- **Mantén en tu red interna los portales con contenido interno.** Permite el acceso solo a dispositivos corporativos aprobados, a través de tu VPN o de una pasarela de acceso zero-trust, con reglas de red delante de Turbo EA.
+- **Elige «Iniciar sesión con SSO» para todo lo que no esté destinado a todo el mundo.** Las reglas de red y el SSO se complementan; ninguno sustituye al otro.
+- **Abre un portal a internet en el modo «Cualquiera con el enlace» solo para contenido que publicarías en tu sitio web.** En ese modo, el enlace es la única protección: quien lo tenga puede leer el portal.
+
 ## Creación de un Portal
 
 1. Navegue a **Administrador > Configuración > Portales Web**
@@ -226,7 +234,9 @@ Los portales son accesibles en:
 https://su-dominio-turbo-ea/portal/{slug}
 ```
 
-No se requiere inicio de sesión. Los visitantes pueden explorar la lista de fichas, buscar y ver los detalles de las fichas, pero solo se muestran las propiedades que usted ha habilitado.
+Un portal **público** no requiere iniciar sesión. En un portal **protegido por SSO**, se pide a los visitantes que inicien sesión primero. En ambos casos pueden explorar la lista de fichas, buscar y ver los detalles de las fichas. Solo se muestran las propiedades que usted ha habilitado.
+
+En un portal de **Lista de fichas**, la búsqueda examina el nombre y, si está activada la fila **Descripción**, la descripción. El alias nunca afecta a las coincidencias públicas, el orden ni la paginación. Solo está disponible la vista publicada. Si un operador desactiva el módulo de un tablero, sus datos y metadatos devuelven 404 hasta que se reactive.
 
 !!! note
     Los portales son de solo lectura. Los visitantes no pueden editar, comentar ni interactuar con las fichas. Los comentarios y el historial nunca se exponen en los portales. Las partes interesadas solo se muestran mientras la fila **Partes interesadas** está activada, y solo como un rol y un nombre visible, nunca el identificador ni la dirección de correo de un usuario.

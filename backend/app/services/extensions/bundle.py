@@ -291,11 +291,17 @@ EXTENSION_NAME_PATTERN = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*\Z")
 # The largest bundle core accepts from an upload or a download.
 MAX_BUNDLE_BYTES = 200 * 1024 * 1024
 
+
+def community_tab() -> str:
+    return "Store" if settings.EXTENSION_STORE_URL.strip() else "Installed"
+
+
 # What an unverifiable bundle's error says, for both install and boot.
 UNTRUSTED_SIGNATURE_HINT = (
     "this extension was not signed by a trusted vendor key, nor by an operator key "
     "listed in EXTENSION_LOCAL_PUBLIC_KEYS (a self-built bundle needs its public key "
-    "there, and a key starting with 'local-')"
+    "there, and a key starting with 'local-'), nor by a community publisher trusted here "
+    "(if enabled, trust a publisher in the Community section)"
 )
 
 

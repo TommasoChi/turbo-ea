@@ -37,7 +37,8 @@ vi.mock("@/hooks/useMetamodel", () => ({
 }));
 
 import { api, ApiError } from "@/api/client";
-import { communityCatalog, communityItem } from "@/test/fixtures/community";
+import { AuthProvider } from "@/hooks/AuthContext";
+import { codeItem, communityCatalog, communityItem } from "@/test/fixtures/community";
 
 const mockGet = api.get as ReturnType<typeof vi.fn>;
 const mockPost = api.post as ReturnType<typeof vi.fn>;
@@ -64,27 +65,65 @@ const STORE_CATALOG = {
 
 const COMMUNITY_PATH = "/admin/extensions/community/catalog";
 
+const bobsSync = (over: Record<string, unknown> = {}) => ({
+  key: "local-bob--sync",
+  name: "Bob's sync",
+  version: "1.2.0",
+  status: "installed",
+  enabled: true,
+  capabilities: ["backend"],
+  entitlement: { state: "free" },
+  origin: "publisher",
+  publisher: "bob",
+  publisher_trusted: true,
+  revoked: null,
+  ...over,
+});
+
+const bobTrusted = () => ({
+  publisher: "bob",
+  fingerprint: "ab12 cd34 ef56 7890",
+  source: "app",
+  trusted_by: "Ada",
+  trusted_at: "2026-12-24T10:00:00+00:00",
+  extensions: [{ key: "local-bob--sync", name: "Bob's sync", version: "1.2.0" }],
+});
+
 function primeGets({
-  extensions = [] as unknown[],
+  extensions = [] as unknown[] | (() => unknown),
   community = communityCatalog() as unknown,
   store = STORE_CATALOG as unknown,
   install = null as unknown,
+  publishers = () => [] as unknown[],
 } = {}) {
+  const value = (answer: unknown) => (typeof answer === "function" ? answer() : answer);
+  const readCommunity = () => {
+    if (community instanceof Error) throw community;
+    if (community === "hang") return new Promise(() => {});
+    return value(community);
+  };
   mockGet.mockImplementation(async (path: string) => {
-    if (path === "/admin/extensions") return extensions;
-    if (path === "/admin/extensions/license") throw new Error("No license installed");
-    if (path === "/admin/extensions/store/catalog") return store;
-    if (path === "/admin/extensions/instance") return { instance_id: "" };
-    if (path === "/settings/extension-store-status") throw new Error("Forbidden");
-    if (path === "/settings/date-format") return { date_format: "YYYY-MM-DD" };
-    if (path.startsWith("/admin/extensions/store/changelog/")) throw new Error("offline");
-    if (path === COMMUNITY_PATH) {
-      if (community instanceof Error) throw community;
-      if (community === "hang") return new Promise(() => {});
-      return community;
+    switch (path) {
+      case "/admin/extensions":
+        return value(extensions);
+      case "/admin/extensions/license":
+        throw new Error("No license installed");
+      case "/admin/extensions/store/catalog":
+        return value(store);
+      case "/admin/extensions/instance":
+        return { instance_id: "" };
+      case "/settings/extension-store-status":
+        throw new Error("Forbidden");
+      case "/settings/date-format":
+        return { date_format: "YYYY-MM-DD" };
+      case COMMUNITY_PATH:
+        return readCommunity();
+      case "/admin/extensions/community/publishers":
+        return { in_app_trust: true, items: publishers() };
     }
+    if (path.startsWith("/admin/extensions/store/changelog/")) throw new Error("offline");
     if (path.startsWith("/admin/extensions/install/") && install) return install;
-    throw new Error(`unexpected GET ${path}`);
+    throw new Error('unexpected GET ' + path);
   });
 }
 
@@ -94,6 +133,31 @@ function renderPage(initialPath = "/admin/extensions") {
       <ExtensionsAdmin />
     </MemoryRouter>,
   );
+}
+
+function renderPageAsAdmin(initialPath?: string, canTrust = true) {
+  const admin = {
+    id: "u1",
+    email: "ada@example.test",
+    display_name: "Ada",
+    role: "admin",
+    is_active: true,
+    permissions: { "admin.manage_extensions": true, "admin.trust_extension_publishers": canTrust },
+  };
+  return render(
+    <AuthProvider user={admin} refreshUser={async () => {}}>
+      <MemoryRouter initialEntries={[initialPath ?? "/admin/extensions"]}>
+        <ExtensionsAdmin />
+      </MemoryRouter>
+    </AuthProvider>,
+  );
+}
+
+async function remove(user: ReturnType<typeof userEvent.setup>, publisher: string) {
+  await user.click(await screen.findByRole("button", { name: `Remove ${publisher}` }));
+  const dialog = await screen.findByRole("dialog", { name: `Stop trusting ${publisher}?` });
+  await user.click(within(dialog).getByRole("button", { name: /Remove$/ }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
 }
 
 async function confirmCommunityInstall() {
@@ -125,6 +189,107 @@ describe("ExtensionsAdmin — community library", () => {
     expect(await screen.findByText("ISO 27001 controls")).toBeInTheDocument();
     expect(screen.queryByRole("tab", { name: "Store" })).not.toBeInTheDocument();
     expect(screen.getByRole("tab", { name: "Installed" })).toHaveAttribute("aria-selected", "true");
+  });
+
+  it("grants and removes trust on Installed without the Store or an implicit install", async () => {
+    let trusted = false;
+    const path = "/admin/extensions/community/publishers";
+    const grant = { ...bobTrusted(), extensions: [] };
+    primeGets({
+      store: { configured: false, reachable: false, items: [] },
+      community: () =>
+        communityCatalog({
+          items: [
+            codeItem({
+              compatible: false,
+              core_min: "9.0.0",
+              publisher_trust: trusted ? "trusted" : "untrusted",
+            }),
+          ],
+        }),
+      publishers: () => (trusted ? [grant] : []),
+    });
+    mockPost.mockImplementation(async (url: string) => {
+      if (url !== path) throw new Error(`unexpected POST ${url}`);
+      trusted = true;
+      return grant;
+    });
+    (api.delete as ReturnType<typeof vi.fn>).mockImplementation(async () => {
+      trusted = false;
+    });
+    const user = userEvent.setup();
+    renderPageAsAdmin("/admin/extensions?tab=store");
+    const section = await screen.findByRole("region", { name: "Community" });
+    expect(screen.queryByRole("tab", { name: "Store" })).not.toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Installed" })).toHaveAttribute("aria-selected", "true");
+    await user.click(await within(section).findByRole("button", { name: /Trust publisher…$/ }));
+    const trust = await screen.findByRole("dialog", { name: "Trust bob?" });
+    expect(trust).toHaveTextContent(grant.fingerprint);
+    await user.click(within(trust).getByRole("button", { name: /Trust publisher$/ }));
+    const remove = await screen.findByRole("button", { name: "Remove bob" });
+    expect(await screen.findByRole("button", { name: "Needs a newer Turbo EA" })).toBeDisabled();
+    await user.click(remove);
+    const dialog = await screen.findByRole("dialog", { name: "Stop trusting bob?" });
+    await user.click(within(dialog).getByRole("button", { name: /Remove$/ }));
+    expect(await screen.findByRole("button", { name: /Trust publisher…$/ })).toBeEnabled();
+    await waitFor(() => expect(remove).not.toBeInTheDocument());
+    expect(mockPost.mock.calls).toEqual([
+      [path, { key: "local-bob--sync", fingerprint: grant.fingerprint }],
+    ]);
+    expect(api.delete).toHaveBeenCalledWith(`${path}/bob`);
+    const reads = mockGet.mock.calls.map(([url]) => url);
+    expect(reads.every((url) => url.startsWith("/"))).toBe(true);
+    expect(reads.filter((url) => url.includes("/store/"))).toEqual([
+      "/admin/extensions/store/catalog",
+    ]);
+  });
+
+  it("refuses a stale fingerprint without starting an install", async () => {
+    primeGets({
+      store: { configured: false, reachable: false, items: [] },
+      community: communityCatalog({ items: [codeItem()] }),
+    });
+    mockPost.mockRejectedValue(new ApiError("Conflict", 409, { code: "fingerprint_mismatch" }));
+    const user = userEvent.setup();
+    renderPageAsAdmin("/admin/extensions?tab=store");
+    await user.click(await screen.findByRole("button", { name: /Trust publisher…$/ }));
+    const trust = await screen.findByRole("dialog", { name: "Trust bob?" });
+    await user.click(within(trust).getByRole("button", { name: /Trust and install$/ }));
+    expect(await within(trust).findByText(/now lists a different key/)).toBeInTheDocument();
+    expect(mockPost.mock.calls).toEqual([
+      ["/admin/extensions/community/publishers", { key: "local-bob--sync", fingerprint: "ab12 cd34 ef56 7890" }],
+    ]);
+  });
+
+  it.each([false, undefined])("shows server-only mode for in_app_trust=%s", async (flag) => {
+    primeGets({
+      store: { configured: false, reachable: false, items: [] },
+      community: communityCatalog({ in_app_trust: flag, items: [codeItem()] }),
+    });
+    const user = userEvent.setup();
+    renderPageAsAdmin("/admin/extensions?tab=store");
+    await user.click(await screen.findByRole("button", { name: /Trust publisher…$/ }));
+    const trust = await screen.findByRole("dialog", { name: "Trust bob?" });
+    expect(trust).toHaveTextContent("EXTENSION_LOCAL_PUBLIC_KEYS");
+    expect(within(trust).queryByRole("button", { name: /Trust and install$/ })).toBeNull();
+    expect(mockPost).not.toHaveBeenCalled();
+  });
+
+  it("keeps a management role without trust permission read-only on Installed", async () => {
+    primeGets({
+      store: { configured: false, reachable: false, items: [] },
+      community: communityCatalog({ items: [codeItem()] }),
+      publishers: () => [{ ...bobTrusted(), publisher: "carol", extensions: [] }],
+    });
+    const user = userEvent.setup();
+    renderPageAsAdmin("/admin/extensions?tab=store", false);
+    expect(await screen.findByText("carol")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Remove carol" })).not.toBeInTheDocument();
+    await user.click(await screen.findByRole("button", { name: /Trust publisher…$/ }));
+    const trust = await screen.findByRole("dialog", { name: "Trust bob?" });
+    expect(trust).toHaveTextContent("Your role cannot trust a publisher");
+    expect(within(trust).queryByRole("button", { name: /Trust and install$/ })).toBeNull();
+    expect(mockPost).not.toHaveBeenCalled();
   });
 
   it("still renders the vendor catalogue when the community call fails", async () => {
@@ -184,6 +349,316 @@ describe("ExtensionsAdmin — community library", () => {
       "/admin/extensions/store/install",
       expect.anything(),
     );
+  });
+
+  it("trusts a publisher and installs in one go, still stopping on the preview", async () => {
+    primeGets({
+      community: communityCatalog({ items: [codeItem()] }),
+      install: {
+        id: "b1",
+        filename: "local-bob--sync-1.2.0.teax",
+        status: "previewed",
+        diff: { totals: { created: 1, updated: 0, skipped: 0, conflict: 0, failed: 0 } },
+      },
+    });
+    mockPost.mockImplementation(async (path: string) => {
+      if (path === "/admin/extensions/community/publishers") return {};
+      if (path === "/admin/extensions/community/install")
+        return { id: "b1", filename: "x.teax", status: "verifying" };
+      throw new Error(`unexpected POST ${path}`);
+    });
+    const user = userEvent.setup();
+    renderPageAsAdmin();
+    await user.click(await screen.findByRole("button", { name: /Trust publisher…$/ }));
+    const trust = await screen.findByRole("dialog", { name: "Trust bob?" });
+    await user.click(within(trust).getByRole("button", { name: /Trust and install$/ }));
+
+    // No risk confirmation in between: straight to the preview, not past it.
+    expect(
+      await screen.findByRole("button", { name: /Install extension$/ }, { timeout: 5000 }),
+    ).toBeEnabled();
+    expect(mockPost.mock.calls).toEqual([
+      [
+        "/admin/extensions/community/publishers",
+        { key: "local-bob--sync", fingerprint: "ab12 cd34 ef56 7890" },
+      ],
+      ["/admin/extensions/community/install", { key: "local-bob--sync" }],
+    ]);
+  });
+
+  it("lists the trusted publishers on the Installed tab, and drops a removed one", async () => {
+    let items: unknown[] = [
+      {
+        publisher: "bob",
+        fingerprint: "ab12 cd34 ef56 7890",
+        source: "app",
+        trusted_by: "Ada",
+        trusted_at: "2026-12-24T10:00:00+00:00",
+        extensions: [],
+      },
+    ];
+    primeGets({ publishers: () => items });
+    (api.delete as ReturnType<typeof vi.fn>).mockImplementation(async () => {
+      items = [];
+    });
+    const user = userEvent.setup();
+    renderPageAsAdmin("/admin/extensions?tab=installed");
+    await user.click(await screen.findByRole("button", { name: "Remove bob" }));
+    const dialog = await screen.findByRole("dialog", { name: "Stop trusting bob?" });
+    await user.click(within(dialog).getByRole("button", { name: /Remove$/ }));
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("heading", { name: "Trusted publishers" }),
+      ).not.toBeInTheDocument(),
+    );
+    expect(api.delete).toHaveBeenCalledWith("/admin/extensions/community/publishers/bob");
+  });
+
+  it("marks an installed extension as soon as its publisher is removed", async () => {
+    let trusted = true;
+    primeGets({
+      extensions: () => [bobsSync({ publisher_trusted: trusted })],
+      publishers: () => (trusted ? [bobTrusted()] : []),
+    });
+    (api.delete as ReturnType<typeof vi.fn>).mockImplementation(async () => {
+      trusted = false;
+    });
+    const user = userEvent.setup();
+    renderPageAsAdmin("/admin/extensions?tab=installed");
+    await user.click(await screen.findByRole("button", { name: "Remove bob" }));
+    expect(screen.queryByText(/is no longer trusted on this instance/)).not.toBeInTheDocument();
+    const storeReads = () =>
+      mockGet.mock.calls.filter(([p]) => p === "/admin/extensions/store/catalog").length;
+    const before = storeReads();
+    const dialog = await screen.findByRole("dialog", { name: "Stop trusting bob?" });
+    await user.click(within(dialog).getByRole("button", { name: /Remove$/ }));
+
+    const notice = await screen.findByText(/^Its publisher, bob, is no longer trusted/);
+    expect(notice.closest("tr")).toHaveTextContent("local-bob--sync");
+    // Only the installed list is read again, not the store catalogue.
+    expect(storeReads()).toBe(before);
+  });
+
+  it("drops the mark once the publisher is trusted again from the Store tab", async () => {
+    let trusted = false;
+    primeGets({
+      extensions: () => [bobsSync({ publisher_trusted: trusted })],
+      community: communityCatalog({ items: [codeItem({ installed_version: "1.2.0" })] }),
+    });
+    mockPost.mockImplementation(async () => {
+      trusted = true;
+      return {};
+    });
+    const user = userEvent.setup();
+    renderPageAsAdmin();
+    await user.click(await screen.findByRole("button", { name: /Trust publisher…$/ }));
+    const trust = await screen.findByRole("dialog", { name: "Trust bob?" });
+    await user.click(within(trust).getByRole("button", { name: /Trust publisher$/ }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    await user.click(screen.getByRole("tab", { name: /Installed/ }));
+    expect(await screen.findByText("Third-party · bob")).toBeInTheDocument();
+    await waitFor(() =>
+      expect(screen.queryByText(/^Its publisher, bob,/)).not.toBeInTheDocument(),
+    );
+    expect(mockPost).toHaveBeenCalledTimes(1);
+  });
+
+  it("says so when the installed list cannot be read again after a removal", async () => {
+    let fail = false;
+    primeGets({
+      extensions: () => {
+        if (fail) throw new Error("list is down");
+        return [bobsSync()];
+      },
+      publishers: () => [bobTrusted()],
+    });
+    (api.delete as ReturnType<typeof vi.fn>).mockImplementation(async () => {
+      fail = true;
+    });
+    const user = userEvent.setup();
+    renderPageAsAdmin("/admin/extensions?tab=installed");
+    await user.click(await screen.findByRole("button", { name: "Remove bob" }));
+    const dialog = await screen.findByRole("dialog", { name: "Stop trusting bob?" });
+    await user.click(within(dialog).getByRole("button", { name: /Remove$/ }));
+    expect(await screen.findByText("list is down")).toBeInTheDocument();
+    expect(screen.getByText("Third-party · bob")).toBeInTheDocument();
+  });
+
+  describe("overlapping refreshes", () => {
+    it.each([
+      ["full", "list"],
+      ["full", "error"],
+      ["trust", "list"],
+      ["trust", "error"],
+    ])("ignores an older %s refresh's %s", async (first, result) => {
+      let enabled = true;
+      let trusted = true;
+      let settleOlder: (() => void) | undefined;
+      primeGets({
+        extensions: () => {
+          const snapshot = [bobsSync({ enabled, publisher_trusted: trusted })];
+          if (enabled === trusted) return snapshot;
+          return new Promise((resolve, reject) => {
+            settleOlder = () =>
+              result === "list" ? resolve(snapshot) : reject(new Error("superseded read"));
+          });
+        },
+        publishers: () => (trusted ? [bobTrusted()] : []),
+      });
+      vi.mocked(api.put).mockImplementation(async () => {
+        enabled = false;
+      });
+      vi.mocked(api.delete).mockImplementation(async () => {
+        trusted = false;
+      });
+      const user = userEvent.setup();
+      renderPageAsAdmin("/admin/extensions?tab=installed");
+      const toggle = await screen.findByRole("checkbox", { name: "Toggle extension" });
+      const disable = () => user.click(toggle);
+      const revoke = () => remove(user, "bob");
+      const [earlier, later] = first === "full" ? [disable, revoke] : [revoke, disable];
+      await earlier();
+      await waitFor(() => expect(settleOlder).toBeDefined());
+      await later();
+      const revoked = /^Its publisher, bob, is no longer trusted/;
+      expect(await screen.findByText(revoked)).toBeInTheDocument();
+      await waitFor(() => expect(toggle).not.toBeChecked());
+      await act(async () => settleOlder!());
+      expect(screen.getByText(revoked)).toBeInTheDocument();
+      expect(toggle).not.toBeChecked();
+      expect(screen.queryByText("superseded read")).not.toBeInTheDocument();
+    });
+
+    it("keeps a revocation when a slower full refresh finishes loading the Store", async () => {
+      let trusted = true;
+      let finishStore: (() => void) | undefined;
+      let waitForStore = false;
+      primeGets({
+        extensions: () => [bobsSync({ publisher_trusted: trusted })],
+        publishers: () => (trusted ? [bobTrusted()] : []),
+        store: () => waitForStore
+          ? new Promise((resolve) => {
+              finishStore = () => resolve({ configured: false, reachable: false, items: [] });
+            })
+          : STORE_CATALOG,
+      });
+      vi.mocked(api.put).mockResolvedValue(undefined);
+      vi.mocked(api.delete).mockImplementation(async () => {
+        trusted = false;
+      });
+      const user = userEvent.setup();
+      renderPageAsAdmin("/admin/extensions?tab=installed");
+      const toggle = await screen.findByRole("checkbox", { name: "Toggle extension" });
+      waitForStore = true;
+      await user.click(toggle);
+      await waitFor(() => expect(finishStore).toBeDefined());
+      await remove(user, "bob");
+      const notice = await screen.findByText(/^Its publisher, bob, is no longer trusted/);
+      await act(async () => finishStore!());
+      await waitFor(() => expect(toggle).toBeEnabled());
+      expect(screen.queryByRole("tab", { name: "Store" })).not.toBeInTheDocument();
+      expect(notice).toBeInTheDocument();
+    });
+  });
+
+  describe("removing one publisher after another", () => {
+    const EXTENSIONS_PATH = "/admin/extensions";
+    const NOTICE = /^Its publisher, (bob|carol), is no longer trusted/;
+    let trusted: Set<string>;
+
+    const installedList = (names: Set<string>) =>
+      ["bob", "carol"].map((publisher) =>
+        bobsSync({
+          key: `local-${publisher}--sync`,
+          name: `${publisher} sync`,
+          publisher,
+          publisher_trusted: names.has(publisher),
+        }),
+      );
+
+    /** `read` answers the installed list; by default with what is trusted now. */
+    function primeTwoPublishers(read: () => unknown = () => installedList(trusted)) {
+      trusted = new Set(["bob", "carol"]);
+      primeGets({
+        extensions: read,
+        publishers: () => [...trusted].map((publisher) => ({ ...bobTrusted(), publisher })),
+      });
+      (api.delete as ReturnType<typeof vi.fn>).mockImplementation(async (path: string) => {
+        trusted.delete(path.split("/").pop()!);
+      });
+    }
+
+    it("reads both lists again every time, not only the first", async () => {
+      primeTwoPublishers();
+      const user = userEvent.setup();
+      renderPageAsAdmin("/admin/extensions?tab=installed");
+      await remove(user, "bob");
+      await waitFor(() => expect(screen.getAllByText(NOTICE)).toHaveLength(1));
+      await waitFor(() =>
+        expect(screen.queryByRole("button", { name: "Remove bob" })).not.toBeInTheDocument(),
+      );
+      await remove(user, "carol");
+      await waitFor(() => expect(screen.getAllByText(NOTICE)).toHaveLength(2));
+      await waitFor(() =>
+        expect(
+          screen.queryByRole("heading", { name: "Trusted publishers" }),
+        ).not.toBeInTheDocument(),
+      );
+    });
+
+    it.each(["list", "failure"])(
+      "drops an older %s that arrives after the newer one",
+      async (kind) => {
+        let settleOlder: (() => void) | undefined;
+        primeTwoPublishers(() => {
+          // The read after the first removal waits; the others answer at once.
+          if (trusted.size !== 1) return installedList(trusted);
+          const older = installedList(trusted);
+          return new Promise((resolve, reject) => {
+            settleOlder = () =>
+              kind === "list" ? resolve(older) : reject(new Error("older read failed"));
+          });
+        });
+        const user = userEvent.setup();
+        renderPageAsAdmin("/admin/extensions?tab=installed");
+        await remove(user, "bob");
+        await waitFor(() => expect(settleOlder).toBeDefined());
+        const olderCall = mockGet.mock.calls.filter(([p]) => p === EXTENSIONS_PATH).at(-1)!;
+        expect(olderCall[1].signal.aborted).toBe(false);
+
+        await remove(user, "carol");
+        await waitFor(() => expect(screen.getAllByText(NOTICE)).toHaveLength(2));
+        // The browser is told to give up on the older read...
+        expect(olderCall[1].signal.aborted).toBe(true);
+
+        // ...and an answer that comes all the same changes nothing.
+        await act(async () => settleOlder!());
+        expect(screen.getAllByText(NOTICE)).toHaveLength(2);
+        expect(screen.queryByText("older read failed")).not.toBeInTheDocument();
+      },
+    );
+  });
+
+  it("says an extension that failed its check is not loaded, not that it keeps running", async () => {
+    primeGets({
+      extensions: [bobsSync({ status: "failed", publisher_trusted: false })],
+    });
+    renderPage("/admin/extensions?tab=installed");
+    expect(
+      await screen.findByText(/^Its publisher, bob, is not trusted on this instance, so/),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/keeps running/)).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["trusted", { publisher_trusted: true }],
+    ["not a third party's", { publisher_trusted: null }],
+    ["from an older backend", { publisher_trusted: undefined }],
+  ])("shows no publisher warning on an extension that is %s", async (_, over) => {
+    primeGets({ extensions: [bobsSync(over)] });
+    renderPage("/admin/extensions?tab=installed");
+    const row = (await screen.findByText("Third-party · bob")).closest("tr")!;
+    expect(within(row).queryByRole("alert")).not.toBeInTheDocument();
   });
 
   it("never posts an install before the risk is ticked", async () => {

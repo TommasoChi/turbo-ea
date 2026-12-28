@@ -303,6 +303,12 @@ class Settings:
     # purpose: a backend extension runs code inside this process.
     EXTENSION_LOCAL_PUBLIC_KEYS: str = os.getenv("EXTENSION_LOCAL_PUBLIC_KEYS", "")
 
+    # Trusting a publisher permits code execution. Opt in explicitly to add
+    # page grants alongside server keys. Switching off retains dormant grants.
+    EXTENSION_IN_APP_PUBLISHER_TRUST: bool = os.getenv(
+        "EXTENSION_IN_APP_PUBLISHER_TRUST", "false"
+    ).lower() in ("1", "true", "yes")
+
     # Extension write-bridge guardrails (SDK 1.5). Mirrors the MCP_* write
     # guardrails: a kill switch that pauses all extension writes without a
     # restart (reads keep working), a per-batch write cap, and an in-process

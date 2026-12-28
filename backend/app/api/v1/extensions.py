@@ -14,13 +14,18 @@
 ``POST   /admin/extensions/store/install``  — download a catalogue bundle → upload pipeline
 ``GET    /admin/extensions/community/catalog`` — the community catalogue, annotated
 ``POST   /admin/extensions/community/install`` — download a community bundle → upload pipeline
+``GET    /admin/extensions/community/publishers`` — trusted community publishers
+``POST   /admin/extensions/community/publishers`` — trust a catalogue entry's publisher
+``DELETE /admin/extensions/community/publishers/{publisher}`` — remove an in-app trust
 ``PUT    /admin/extensions/{key}/enabled``  — enable/disable (soft, immediate)
 ``DELETE /admin/extensions/{key}``          — uninstall (files removed, data retained)
 ``GET    /extensions/status``               — non-admin: key/version/entitlement per extension
 
-Admin routes are gated by ``admin.manage_extensions``. Bundles must be
+Admin routes are gated by ``admin.manage_extensions``, trusting a publisher by
+``admin.trust_extension_publishers``. Bundles must be
 signed by the vendor key, or — for a self-built ``local-*`` extension — by
-an operator key listed in ``EXTENSION_LOCAL_PUBLIC_KEYS`` (verified in the
+an operator key listed in ``EXTENSION_LOCAL_PUBLIC_KEYS`` or the key of a
+community publisher trusted here (verified in the
 background job and re-verified at every boot by the loader); applying
 additionally requires a usable license entitlement for the extension key,
 which a free or ``local-*`` extension has without a licence. Everything works from files —
@@ -40,10 +45,10 @@ import re
 import uuid
 import zipfile
 import zlib
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Collection
 from datetime import UTC, datetime
 from pathlib import Path, PurePosixPath
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any
 from urllib.parse import urljoin, urlsplit
 
 import httpx
@@ -54,6 +59,7 @@ from fastapi import (
     File,
     HTTPException,
     Request,
+    Response,
     UploadFile,
 )
 from fastapi import Path as ApiPath
@@ -63,15 +69,28 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_user
 from app.config import settings
+from app.core.extension_signing import trusted_publishers
 from app.core.rate_limit import limiter
 from app.database import async_session, get_db
 from app.models.extension import Extension, ExtensionInstall, ExtensionLicense
 from app.models.user import User
-from app.schemas.integer_limits import OutputInt32, output_range
+from app.schemas.extension_publishers import (
+    CommunityCatalogOut,
+    EntitlementOut,
+    ExtensionOut,
+    PublisherPermissionError,
+    PublisherRefusalError,
+    PublisherWritePermissionError,
+    RevokedOut,
+    TrustedPublisherOut,
+    TrustedPublishersOut,
+    TrustPublisherIn,
+)
+from app.schemas.integer_limits import OutputInt32
 from app.schemas.string_limits import documented_length
 from app.services import audit_log
 from app.services.extensions import agent_tools as ext_agent_tools
-from app.services.extensions import community_catalog
+from app.services.extensions import community_catalog, publisher_actions
 from app.services.extensions import installer as ext_installer
 from app.services.extensions.bundle import (
     COMMUNITY_KEY_PREFIX,
@@ -116,6 +135,7 @@ from app.services.extensions.store_catalog import (
     STORE_CATALOG_TIMEOUT,
     classify_store_error,
     fetch_store_catalog,
+    is_reserved_internal_key,
     parsed_version,
     store_client,
     store_update_available,
@@ -139,51 +159,6 @@ _UPLOAD_DIR = Path("data/extension_installs")
 # ---------------------------------------------------------------------------
 # Response models
 # ---------------------------------------------------------------------------
-
-
-class EntitlementOut(BaseModel):
-    state: str  # active | grace | expired | unlicensed | free
-    expires_at: datetime | None = None
-    grace_until: datetime | None = None
-    # Whether the backing store subscription renews at period end; None on
-    # manual/offline licenses and licenses issued before the flag existed.
-    auto_renew: bool | None = None
-    # Store-issued trial entitlement (no grace window; labelled in the UI).
-    trial: bool | None = None
-
-
-class RevokedOut(BaseModel):
-    reason: str
-
-
-class ExtensionOut(BaseModel):
-    key: str
-    name: str
-    version: str
-    status: str
-    enabled: bool
-    capabilities: list[str] = []
-    last_error: str | None = None
-    # Same-origin URL of the bundle's own logo artwork, when it ships one.
-    # This response, not /extensions/ui-manifest, is the carrier: the
-    # ui-manifest covers only enabled + entitled *UI* plugins, and a content
-    # pack or a lapsed extension still has a logo worth rendering.
-    logo_url: str | None = None
-    # Who signed it: the vendor, an operator key from
-    # EXTENSION_LOCAL_PUBLIC_KEYS ("local" — a self-built extension), a named
-    # publisher's key there ("publisher"), or the community key ("community").
-    # Read off the key (and the configured publisher names), which install and
-    # every boot hold to the signer.
-    origin: Literal["vendor", "local", "publisher", "community"] = "vendor"
-    # The publisher of a "publisher" or "community" extension.
-    publisher: str | None = None
-    # Set when the community catalogue revoked this extension (read from its
-    # cached index — the list never touches the network). Nothing is disabled
-    # automatically; the administrator decides.
-    revoked: RevokedOut | None = None
-    entitlement: EntitlementOut
-    created_at: datetime | None = None
-    updated_at: datetime | None = None
 
 
 class LicenseOut(BaseModel):
@@ -244,7 +219,10 @@ class ExtensionStatusOut(BaseModel):
     grants: list[str] = []
 
 
-def _extension_out(row: Extension, revoked: community_catalog.Index | None = None) -> ExtensionOut:
+def _extension_out(
+    row: Extension, revoked: community_catalog.Index | None, trusted: Collection[str]
+) -> ExtensionOut:
+    """``trusted``: the names of ``trusted_publishers()``, read once per request."""
     ent = extension_registry.entitlement(row.key)
     origin, publisher = key_origin(row.key)
     reason = community_catalog.revocation_for(revoked, row.key, row.version)
@@ -263,6 +241,7 @@ def _extension_out(row: Extension, revoked: community_catalog.Index | None = Non
         logo_url=(f"/api/v1/ext-assets/{row.key}/{row.version}/{logo_rel}" if logo_rel else None),
         origin=origin,
         publisher=publisher,
+        publisher_trusted=publisher in trusted if origin == "publisher" else None,
         revoked=RevokedOut(reason=reason) if reason is not None else None,
         entitlement=EntitlementOut(
             state=ent.state,
@@ -314,7 +293,8 @@ async def list_extensions(
         .all()
     )
     revoked = await community_catalog.revocations(db, settings.EXTENSION_COMMUNITY_URL)
-    return [_extension_out(row, revoked) for row in rows]
+    trusted = trusted_publishers()
+    return [_extension_out(row, revoked, trusted) for row in rows]
 
 
 @router.get("/instance", response_model=InstanceOut)
@@ -1190,6 +1170,8 @@ def store_install_key_refusal(requested_key: str) -> str | None:
             f"Extensions whose key starts with {COMMUNITY_KEY_PREFIX!r} come from the community "
             "catalogue, never from the store — install it from the Community section instead"
         )
+    if is_reserved_internal_key(requested_key):
+        return "This key is reserved for an internal extension. Upload it on the Installed tab."
     return None
 
 
@@ -1330,45 +1312,6 @@ async def install_from_store(
 # ---------------------------------------------------------------------------
 
 
-class CommunityItemOut(BaseModel):
-    key: str
-    tier: Literal["data", "code"]
-    publisher: str
-    name: str
-    summary: str
-    description: str = ""
-    version: str
-    core_min: str
-    capabilities: list[str]
-    size: Annotated[int, output_range(1, community_catalog.MAX_CODE_BUNDLE_BYTES)]
-    published_at: str
-    installed_version: str | None = None
-    update_available: bool = False
-    compatible: bool = True
-    # Code entries: "trusted" (the publisher is configured here with exactly
-    # this key), "untrusted" (not configured) or "key_mismatch". Null on data.
-    publisher_trust: Literal["trusted", "untrusted", "key_mismatch"] | None = None
-    publisher_key: str | None = None
-    publisher_key_fingerprint: str | None = None
-    # ``<publisher>=<publisher_key>``, the entry to add to EXTENSION_LOCAL_PUBLIC_KEYS.
-    trust_line: str | None = None
-    source_url: str | None = None
-    report_url: str | None = None
-
-
-class CommunityCatalogOut(BaseModel):
-    enabled: bool
-    status: Literal["ok", "unreachable", "invalid"] = "ok"
-    # True when the download failed and the last good copy is served.
-    stale: bool = False
-    fetched_at: str | None = None
-    repo_url: str | None = None
-    # False while this build carries no community signing key: data entries
-    # are then left out of ``items``.
-    data_tier_available: bool = False
-    items: list[CommunityItemOut] = []
-
-
 class CommunityInstallIn(BaseModel):
     key: str = Field(min_length=2, max_length=64, pattern=r"^[a-z0-9][a-z0-9-]{1,63}$")
 
@@ -1376,7 +1319,7 @@ class CommunityInstallIn(BaseModel):
 def _community_refused(exc: community_catalog.CommunityError) -> HTTPException:
     """The store install's refusal shape, with a code from the contract."""
     return HTTPException(
-        status_code=community_catalog.STATUS.get(exc.code, 502),
+        status_code=exc.status,
         detail={"code": exc.code, "message": exc.message},
     )
 
@@ -1474,6 +1417,115 @@ async def install_from_community(
     return _install_out(install)
 
 
+@router.get(
+    "/community/publishers",
+    response_model=TrustedPublishersOut,
+    responses={
+        403: {"model": PublisherPermissionError, "description": "Requires admin.manage_extensions"}
+    },
+)
+async def list_trusted_publishers(
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> TrustedPublishersOut:
+    """The publishers whose extensions this instance accepts, and what each installed.
+
+    While trusting on this page is switched off, only server entries are
+    trusted and only they are listed.
+    """
+    await PermissionService.require_permission(db, user, "admin.manage_extensions")
+    return await publisher_actions.list_publishers(db)
+
+
+@router.post(
+    "/community/publishers",
+    response_model=TrustedPublisherOut,
+    status_code=201,
+    responses={
+        200: {"model": TrustedPublisherOut, "description": "Already trusted"},
+        400: {
+            "model": PublisherRefusalError,
+            "description": "not_a_full_extension or publisher_key_unusable",
+        },
+        403: {
+            "model": PublisherWritePermissionError | PublisherRefusalError,
+            "description": (
+                "RBAC or cross-origin cookie denial (string detail), or "
+                "in_app_trust_disabled (code/message detail)"
+            ),
+        },
+        404: {
+            "model": PublisherRefusalError,
+            "description": "community_disabled or not_in_catalogue",
+        },
+        409: {
+            "model": PublisherRefusalError,
+            "description": (
+                "fingerprint_mismatch, publisher_key_mismatch, publisher_set_on_server, or revoked"
+            ),
+        },
+        502: {"model": PublisherRefusalError, "description": "catalogue_unreachable"},
+    },
+)
+@limiter.limit("5/minute")
+async def trust_community_publisher(
+    request: Request,
+    response: Response,
+    payload: TrustPublisherIn,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> TrustedPublisherOut:
+    """Trust the publisher of a community catalogue entry.
+
+    The key trusted is the one the catalogue lists, read afresh; the posted
+    fingerprint must be that key's. Trusting a publisher again with the same
+    key changes nothing and answers 200.
+    """
+    await PermissionService.require_permission(db, user, "admin.trust_extension_publishers")
+    can_manage = await PermissionService.has_app_permission(db, user, "admin.manage_extensions")
+    try:
+        publisher, created = await publisher_actions.grant(db, user, payload, can_manage=can_manage)
+    except community_catalog.CommunityError as exc:
+        raise _community_refused(exc) from exc
+    if not created:
+        response.status_code = 200
+    return publisher
+
+
+@router.delete(
+    "/community/publishers/{publisher}",
+    status_code=204,
+    responses={
+        403: {
+            "model": PublisherWritePermissionError,
+            "description": (
+                "Requires admin.trust_extension_publishers; cross-origin cookie writes refused"
+            ),
+        },
+        404: {"model": PublisherRefusalError, "description": "publisher_not_trusted"},
+        409: {"model": PublisherRefusalError, "description": "publisher_set_on_server"},
+    },
+)
+async def untrust_community_publisher(
+    # ``extension_trust_store.PUBLISHER_PATTERN`` without its look-ahead, which
+    # the validator's regex engine does not have.
+    publisher: str = ApiPath(max_length=39, pattern=r"^[a-z0-9]+(?:-[a-z0-9]+)*$"),
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> None:
+    """Remove a publisher trusted on this page.
+
+    Its installed extensions keep their files and data but do not load at the
+    next start. A publisher listed in ``EXTENSION_LOCAL_PUBLIC_KEYS`` can only
+    be removed there.
+    """
+    await PermissionService.require_permission(db, user, "admin.trust_extension_publishers")
+    try:
+        await publisher_actions.remove(db, user, publisher)
+    except community_catalog.CommunityError as exc:
+        raise _community_refused(exc) from exc
+
+
 # ---------------------------------------------------------------------------
 # Enable / disable / uninstall
 # ---------------------------------------------------------------------------
@@ -1527,7 +1579,7 @@ async def set_extension_enabled(
     await db.refresh(row)
     await extension_registry.refresh_from_db(db)
     revoked = await community_catalog.revocations(db, settings.EXTENSION_COMMUNITY_URL)
-    return _extension_out(row, revoked)
+    return _extension_out(row, revoked, trusted_publishers())
 
 
 @router.delete("/{key}", response_model=ExtensionOut)
@@ -1552,7 +1604,7 @@ async def uninstall_extension(
     await db.refresh(row)
     await extension_registry.refresh_from_db(db)
     revoked = await community_catalog.revocations(db, settings.EXTENSION_COMMUNITY_URL)
-    return _extension_out(row, revoked)
+    return _extension_out(row, revoked, trusted_publishers())
 
 
 # ---------------------------------------------------------------------------

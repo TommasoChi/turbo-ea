@@ -36,3 +36,7 @@ Consultez les sections [Confiance et installation](extensions.md#self-built-exte
 ## Publier dans la bibliothèque communautaire {: #publishing-to-the-community-library }
 
 La publication est facultative et indépendante de l’installation interne. La bibliothèque publique met chaque version à disposition 48 heures après son acceptation. Un administrateur doit activer explicitement le catalogue. Un paquet de données peut uniquement ajouter des données autorisées. Pour utiliser le code d’un publicateur, vous devez accorder votre confiance à ce publicateur séparément. Voir [Bibliothèque communautaire](extensions.md#community-library).
+
+Signez les extensions complètes avec votre propre clé. L’identifiant `local-<publisher>--<name>` lie le paquet à son éditeur. Demandez à l’opérateur d’inscrire `<publisher>=<key>` dans `EXTENSION_LOCAL_PUBLIC_KEYS` ou, si les autorisations depuis la page sont activées, partagez votre empreinte par un canal indépendant. L’administrateur la vérifie avant [d’approuver l’éditeur](extensions.md#trusting-a-publisher). L’autorisation et l’installation exigent des décisions distinctes.
+
+Si la vérification de signature échoue, vérifiez la configuration Community, la clé et l’empreinte. Un retrait peut empêcher la distribution par le catalogue. Le retrait de confiance empêche les nouvelles installations et mises à jour avec cette clé. Au redémarrage, le backend vérifie à nouveau les signatures et conserve les données des extensions qu’il ne peut pas charger.

@@ -672,6 +672,7 @@ The template also lists the following **backend-only** settings. Supply them to 
 |---|---|---|
 | `EXTENSION_COMMUNITY_URL` | Compose | Empty disables Community. Set the full trusted `index.json` URL to enable browsing, downloads and applicable daily revocation checks independently of the Store. |
 | `EXTENSION_LOCAL_PUBLIC_KEYS` | Compose | Empty adds no operator trust. Register only trusted public keys. Use bare keys for local bundles or `publisher=key` entries for approved publishers. Separate entries with commas or whitespace. Recreate the backend after changes. |
+| `EXTENSION_IN_APP_PUBLISHER_TRUST` | Compose | `false`. Allow authorised users to trust publishers through Community. Configure the catalogue separately. Keep the sealed file and the original secret for [recovery](docs/admin/operations.md). |
 | `EXTENSION_WRITES_ENABLED` | Backend | `true`. Controls extension write operations through the SDK. |
 | `EXTENSION_MAX_WRITES_PER_BATCH`, `EXTENSION_MAX_BATCHES_PER_MINUTE` | Backend | `500` writes per batch and `60` batches per minute. |
 | `LANGUAGE_CATALOGUE_URL` | Compose | Empty disables the language pack index. Set a full index URL for an approved source. |

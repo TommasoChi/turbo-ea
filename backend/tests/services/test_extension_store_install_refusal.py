@@ -30,8 +30,18 @@ class TestStoreInstallKeyRefusal:
         assert refusal is not None
         assert "'local-'" in refusal and "Installed tab" in refusal
 
+    def test_reserved_internal_key_is_refused(self):
+        assert store_install_key_refusal("organization") is not None
+
     def test_store_keys_pass(self):
-        for key in ("sample-ext", "hello-local", "localhello", "local"):
+        for key in (
+            "sample-ext",
+            "hello-local",
+            "localhello",
+            "local",
+            "organization-tools",
+            "value-chain-dev",
+        ):
             assert store_install_key_refusal(key) is None
 
 

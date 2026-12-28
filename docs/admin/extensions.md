@@ -2,6 +2,15 @@
 
 Store and Community are disabled by default, including manual installation of external packages. Install trusted, signed internal packages from the Installed tab. The catalogue instructions below apply only to enabled channels.
 
+| Enabled channels | Where to work |
+|---|---|
+| Neither (default) | Use **Installed** for signed internal packages. |
+| Community only | Find **Community** on **Installed**. The Store tab stays hidden. |
+| Store only | Use **Store** for vendor packages and **Installed** to manage installations. |
+| Both | Find **Community** on **Store**. Manage publishers on **Installed**. |
+
+The operator enables Community with `EXTENSION_COMMUNITY_URL`. The Store requires a build with a configured catalogue. `EXTENSION_STORE_URL` is an empty code constant in AREA. Enabling one channel leaves the other unchanged. File uploads of external packages also require their distribution channel. Internal signing keys remain separate.
+
 [Signed internal extensions](extension-authoring.md)
 
 ## How trust works
@@ -14,7 +23,7 @@ Two independent checks protect your instance:
     |---|---|---|
     | **Store** | the vendor keys built into Turbo EA | none of the shapes below |
     | **Self-built** | an operator key listed in the backend setting `EXTENSION_LOCAL_PUBLIC_KEYS` (empty unless you fill it) | starts with `local-` and holds no `--` |
-    | **Third-party** (a full extension from the [community library](#community-library)) | its author's key, listed as `<publisher>=<key>` in the same setting once you [trust that publisher](#trusting-a-publisher) | `local-<publisher>--<name>` |
+    | **Third-party** (a full extension from the [community library](#community-library)) | its author's key, once you [trust that publisher](#trusting-a-publisher) on this page or on the server | `local-<publisher>--<name>` |
     | **Community** (a data-only pack from the community library) | the community library's key, built into the Turbo EA releases that offer data-only packs | `community-<publisher>--<name>` |
 
     The extension's key must match the signer, in both directions: a key of one shape is refused from any other signer. A publisher's key signs only that publisher's extensions, your own operator keys never sign one of them, and the community library's key signs nothing but data-only packs. Unsigned or tampered bundles, bundles signed by any other key, and bundles that break this rule are rejected. An extension that installs is exactly what its signer built.
@@ -53,7 +62,7 @@ Registering a key is an operator setting, deliberately not something an administ
 
 1. Generate a key pair with `python scripts/extension-tools/teax.py keygen`. Keep the printed `TEAX_PRIVATE_KEY` secret; it signs your bundles.
 2. Set the backend environment variable `EXTENSION_LOCAL_PUBLIC_KEYS` to the printed `TEAX_PUBLIC_KEY`. Separate several keys with commas or spaces. With Docker Compose, add it to your `.env` (the compose file passes it to the backend); with Helm, set it under `backend.extraEnv`.
-3. Restart the backend.
+3. Recreate the backend with the updated environment.
 
 An entry that is not a valid public key, or that is one of the vendor's keys, is ignored and logged once.
 
@@ -68,11 +77,11 @@ On the Installed tab a self-built extension carries a **Self-built** chip. Its t
 
 ### Removing a key
 
-If you take a key out of `EXTENSION_LOCAL_PUBLIC_KEYS`, the extensions it signed fail their signature check at the next backend start. They are marked as failed and are not loaded; the error is shown on the Installed tab. Their data, tables and card values are kept. Put the key back and restart the backend, and they load again.
+If you take a key out of `EXTENSION_LOCAL_PUBLIC_KEYS`, the extensions it signed fail their signature check at the next backend start. They are marked as failed and are not loaded; the error is shown on the Installed tab. Their data, tables and card values are kept. Restore the key and recreate the backend with the updated environment to load them again.
 
 ## Community library
 
-The **community library** is where Turbo EA users share the extensions they build. It is a public GitHub repository, [turbo-ea-community-extensions](https://github.com/vincentmakes/turbo-ea-community-extensions), and its extensions are listed in the **Community** section at the foot of the **Store** tab, under the notice *These extensions are shared by other Turbo EA users. They are not built or reviewed by Turbo EA: install them at your own risk.*
+The **community library** is where Turbo EA users share the extensions they build. It is a public GitHub repository, [turbo-ea-community-extensions](https://github.com/vincentmakes/turbo-ea-community-extensions), and its extensions are listed in the **Community** section on the tab shown in the table above, under the notice *These extensions are shared by other Turbo EA users. They are not built or reviewed by Turbo EA: install them at your own risk.*
 
 What the library is, and what it is not:
 
@@ -96,42 +105,91 @@ Every entry carries one of two chips.
 
 A Turbo EA release that does not carry the community library's key offers no data packs: the Community section then lists full extensions only, and a data pack is refused if you upload it as a file.
 
-**Full extension.** A full extension can do everything a Turbo EA extension can: run backend code, add pages and other UI, use every [data access grant](#data-access-grants) and change data through it. It has exactly the reach of a [self-built extension](#self-built-extensions), and the same risks. Its author signs it with their own key; the library never signs one. Your instance installs a full extension only after the person who operates your deployment has [trusted its publisher](#trusting-a-publisher). Until then, its tile offers **Trust publisher…** instead of **Install**.
+**Full extension.** A full extension can do everything a Turbo EA extension can: run backend code, add pages and other UI, use every [data access grant](#data-access-grants) and change data through it. It has exactly the reach of a [self-built extension](#self-built-extensions), and the same risks. Its author signs it with their own key; the library never signs one. Your instance installs a full extension only after its publisher has been [trusted](#trusting-a-publisher). Until then, its tile offers **Trust publisher…** instead of **Install**.
 
 ### Installing a community extension
 
 Anyone whose role grants `admin.manage_extensions` can install from the Community section.
 
-1. Open **Admin → Extensions**, stay on the **Store** tab and scroll to **Community**. Click a tile to see the extension's description, its **Publisher**, **Version**, what it **Contains**, its **Size**, when it was **Published** and which Turbo EA version it **Requires**, with a **Source** link to its files in the library and a **Report** link to report a problem with it.
+1. Open **Admin → Extensions**, choose **Store** if available or **Installed** otherwise and scroll to **Community**. Click a tile to see the extension's description, its **Publisher**, **Version**, what it **Contains**, its **Size**, when it was **Published** and which Turbo EA version it **Requires**, with a **Source** link to its files in the library and a **Report** link to report a problem with it.
 2. Press **Install**. A confirmation says who shared the extension and what it can do. Tick *I understand this extension is not built or reviewed by Turbo EA and I install it at my own risk.* and press **Continue to preview**.
 3. Turbo EA downloads the extension, checks that the file is exactly the one the library lists, verifies its signature and opens the install dialog with a preview of everything it would add. Nothing is written yet.
 4. Review the preview and press **Install extension**. A Store install can apply in one click; a community install always stops on the preview.
 
 A tile shows **Needs a newer Turbo EA** when the extension requires a newer version than yours, and **Key does not match** in the case described under [The key fingerprint](#the-key-fingerprint).
 
-You can also install a community extension with **Install from file…**, for example on an instance without internet access. The same signature check and the same limits apply, and a full extension still needs its publisher's entry in `EXTENSION_LOCAL_PUBLIC_KEYS`.
+If Community is enabled, **Install from file…** also accepts eligible signed Community packages. Uploading a file cannot bypass the distribution or signature checks.
 
 ### Trusting a publisher
 
-Trusting a publisher is an operator setting, deliberately not something an administrator can do on the page: a full extension runs code on your server, so the decision belongs to whoever controls the server.
+Trust lets a publisher sign code that can run on your server. To grant trust from the page, the operator must enable it and configure a reachable Community catalogue. The user needs both **Manage extensions** (`admin.manage_extensions`) to open the page and **Trust extension publishers** (`admin.trust_extension_publishers`) to change trust. Only the built-in Admin has the latter by default. A user with management permission alone can inspect the key and request approval.
 
-1. On the full extension's tile or in its details, press **Trust publisher…**. The dialog shows the publisher, the **Key fingerprint** and the exact entry to add, in the form `<publisher>=<key>`, with a **Copy** button.
+1. On the full extension's tile or in its details, press **Trust publisher…**. The dialog shows the publisher, the **Key fingerprint** and a warning about what trusting means.
 2. Check the fingerprint (see [below](#the-key-fingerprint)).
-3. The operator adds the entry to the backend environment variable `EXTENSION_LOCAL_PUBLIC_KEYS`. Separate several entries with commas; keys already listed there for your self-built extensions stay as they are. With Docker Compose, edit your `.env`; with Helm, set it under `backend.extraEnv`.
-4. The operator restarts the backend.
-5. The tile now offers **Install**.
+3. Press **Trust and install**. Turbo EA reads the library again and trusts the publisher only if the key listed there still has the fingerprint you were shown.
+4. The usual install preview opens. Review it and press **Install extension**. Nothing is installed before that.
+
+Trusting a publisher needs no restart. An extension that carries backend code still needs one backend restart after it is installed, like any extension with backend code. When the extension needs a newer Turbo EA than yours, the button reads **Trust publisher** and nothing is installed.
+
+![Publisher confirmation and fingerprint](../assets/img/en/93c_publisher_confirmation.png)
 
 You trust a key, not one extension. **Every extension that publisher signs, and every later version of it, can then be installed on your instance**, with the access shown in its install preview. You still see each version's preview before it is applied, but nobody at Turbo EA has reviewed it. The key is limited to that publisher: it signs only extensions named `local-<publisher>--<name>`, and never a Store extension, a self-built one, another publisher's extension or a license.
 
-An entry that is not a valid key, that repeats a key already listed, or that names a publisher a second time is ignored, and the backend log says so once.
+Only publishers listed in the community library can be trusted on the page, with the key the library lists for them. Nobody can type or paste a key there. Keys for your own [self-built extensions](#enabling-it) are still set on the server. A publisher or an extension that the library has [withdrawn](#withdrawn-extensions) cannot be newly trusted from the page.
 
-To stop trusting a publisher, remove the entry and restart the backend. The extensions their key signed then fail their signature check at start: they are marked as failed and not loaded, and their data is kept, as when you [remove a key](#removing-a-key) of your own.
+Each time a publisher is trusted or removed on the page, the [Security & admin log](audit-log.md) records it with who did it. An attempt that was refused because the key had changed or cannot be trusted is recorded too.
+
+### Trusting a publisher on the server
+
+The person who operates your deployment can also trust a publisher in the backend environment variable `EXTENSION_LOCAL_PUBLIC_KEYS`, with an entry of the form `<publisher>=<key>`. Use this when the instance cannot reach the community library, or when [trusting on the page is switched off](#switching-in-app-trust-off): the **Trust publisher…** dialog shows the exact entry for a visible catalogue item, with a **Copy** button.
+
+1. Add the entry to the variable. Separate several entries with commas; keys already listed there for your self-built extensions stay as they are. With Docker Compose, edit your `.env`; with Helm, set it under `backend.extraEnv`.
+2. Recreate the backend with the updated environment. If the catalogue item is visible and compatible, its tile now offers **Install**.
+
+An entry that is not a valid key, that repeats a key already listed, or that names a publisher a second time is ignored, and the backend log says so once. Both ways work side by side.
+
+For a publisher trusted in both places, the server's entry is the one that counts, and the next backend start drops the trust given on the page and records that in the [Security & admin log](audit-log.md). Removing the server's entry later therefore really stops trusting that publisher. As long as an entry names a publisher there, even one that is not a valid key, that publisher cannot be trusted on the page.
+
+### Removing a trusted publisher
+
+Under **Trusted publishers** on **Installed**, check each effective publisher, its key fingerprint, source and associated extensions. When page trust is disabled, only server entries appear.
+
+To stop trusting a publisher that was trusted on the page, press **Remove**. This needs the same permission as trusting one. A publisher set on the server can only be removed there: take the entry out of `EXTENSION_LOCAL_PUBLIC_KEYS` and recreate the backend with the updated environment.
+
+Removal blocks new installations and upgrades signed by that publisher, even after preview. Previously loaded code may run until the next backend restart. Disabled extensions and extensions awaiting their first load may already be inactive. On restart, the backend refuses untrusted code and preserves its data.
+
+The Installed tab marks each installed extension whose publisher is no longer trusted. If you change your mind, press **Trust publisher…** on the extension's tile in the Community section: trusted again before the next restart, the extension keeps loading. After a restart that did not load it, trust the publisher again and restart the backend once more.
 
 ### The key fingerprint
 
 The fingerprint is a short summary of the publisher's key (its SHA-256 hash, shown in groups of four characters). It lets you check that the key you are about to trust is the one the publisher really uses, without comparing the long key itself. If you know the publisher, ask them for their fingerprint through a channel other than the library and compare the two.
 
-A tile shows **Key does not match** when the library lists a different key for a publisher than the one trusted on your instance: the publisher changed their key, or the key listed is not theirs. Nothing from that publisher can be installed or updated until the operator has checked with the publisher and replaced the entry. Replacing it makes the installed extensions the old key signed fail their check at the next restart, until you install their versions signed with the new key.
+A tile shows **Key does not match** when the library lists a different key for a publisher than the one trusted on your instance: the publisher changed their key, or the key listed is not theirs. Nothing from that publisher can be installed or updated from the library until this is settled. Turbo EA never replaces the trusted key by itself. First check with the publisher, then:
+
+- **If the publisher was trusted on the page**, press **Remove** under **Trusted publishers** on the Installed tab, then trust the new key from the extension's tile.
+- **If the publisher is set on the server**, the operator replaces the entry in `EXTENSION_LOCAL_PUBLIC_KEYS` and recreates the backend with the updated environment.
+
+Installed extensions that the old key signed fail their check at the next restart, until you install their versions signed with the new key.
+
+### Switching in-app trust off
+
+`EXTENSION_IN_APP_PUBLISHER_TRUST` defaults to `false`. To allow page grants, explicitly set it to `true` in the backend environment or through Helm `backend.extraEnv`. Recreate the backend after environment changes.
+
+To return to server-only trust, set it to `false` and recreate the backend.
+
+- The **Trust and install** button is gone, and the dialog shows the [entry to add on the server](#trusting-a-publisher-on-the-server) instead.
+- Publishers that were trusted on the page are no longer trusted. Their extensions fail the signature check at that start and are not loaded; their data is kept.
+- Publishers set in `EXTENSION_LOCAL_PUBLIC_KEYS` are not affected.
+
+Switching off retains eligible page grants. Turning it back on restores them unless the operator removed them or a server key superseded them. With page trust off, an authorised caller can still delete a stored page grant using `DELETE /api/v1/admin/extensions/community/publishers/{publisher}`. Only the operator can remove a server key.
+
+### Where the list of trusted publishers is kept
+
+The publishers trusted on the page are kept in a file on the backend's data volume, `data/extension_trust/publishers.json`, encrypted with a key derived from your instance's `SECRET_KEY`. They are not in the database. This means:
+
+- A workspace import and a database-only restore cannot grant trust.
+- For recovery of the same instance, restore the sealed file from the data volume and retrieve the original `SECRET_KEY` from separate secret storage.
+- A missing file starts with no page grants. If the file is unreadable or the key has changed, the backend ignores the grants and blocks changes to protect the file. Recover the file and original secret. If recovery is impossible, back up the unreadable file and move it aside before explicitly approving publishers again.
 
 ### Updates
 
@@ -155,15 +213,15 @@ Disabling or uninstalling a data pack removes the fields it added to existing ca
 
 ### Switching the section off
 
-`EXTENSION_COMMUNITY_URL=` — Store and Community are disabled by default, including manual installation of external packages. Install trusted, signed internal packages from the Installed tab. The catalogue instructions below apply only to enabled channels.
+Community and Store operate independently. Turning off Community blocks new installations and updates of Community packages, including uploads.
 
-- **To switch the section off**, set it to an empty value (`EXTENSION_COMMUNITY_URL=` in your `.env` with Docker Compose, an empty value under `backend.extraEnv` with Helm) and restart the backend. The Community section disappears, the daily check for withdrawn extensions stops and the instance no longer contacts the library. Extensions you installed keep running.
+- **To switch the section off**, set it to an empty value (`EXTENSION_COMMUNITY_URL=` in your `.env` with Docker Compose, an empty value under `backend.extraEnv` with Helm) and recreate the backend with the updated environment. The Community section disappears, the daily check for withdrawn extensions stops and the instance no longer contacts the library. Extensions you installed keep running.
 - **To use a copy of the library**, set it to the address of that copy's `index.json`. The **Source** and **Report** links are then not shown.
 
 ### What stays at your own risk
 
 - **Automated checks do not prove an extension is safe.** The library's checks and Turbo EA's own limits catch known problems. They cannot tell you what a full extension's code will do, or whether the data a pack adds is correct.
-- **Trusting a publisher trusts their future versions too**, for as long as their entry stays in `EXTENSION_LOCAL_PUBLIC_KEYS`.
+- **Trusting a publisher trusts their future versions too**, for as long as they stay under **Trusted publishers**.
 - **A full extension carries every risk of a [self-built extension](#what-it-can-do-and-the-risk-you-take)**, written by someone outside your organisation.
 - **A data pack cannot run code or change your existing data, but it can add things you do not want.** Read the preview before you press **Install extension**.
 - **Uninstalling a data pack does not remove what it added.**
@@ -174,11 +232,11 @@ Every installation generates a unique **instance ID** (`TEA-XXXX-XXXX-XXXX`) onc
 
 ![Extensions — Installed tab with the instance ID](../assets/img/en/93a_admin_extensions_installed.png)
 
-The ID travels with a workspace transfer, so moving to a new host keeps your license working. The installed extensions do not travel: a workspace bundle carries the fields, values and calculations an extension added, but not the extension itself, so on the new host its cards look complete while the Store offers **Install**. Install each extension again there (and paste the license again for a paid one; upload a self-built one again and register its key in `EXTENSION_LOCAL_PUBLIC_KEYS` on the new host) — the workspace import lists the extensions it found that the new host has not installed. After a **full reinstall** the instance gets a new ID — ask your vendor to re-issue your license for it (a quick "re-key" on their side).
+The ID travels with a workspace transfer, so moving to a new host keeps your license working. The installed extensions do not travel: a workspace bundle carries the fields, values and calculations an extension added, but not the extension itself, so on the new host its cards look complete while the Store offers **Install**. Install each extension again there (and paste the license again for a paid one; upload a self-built one again and register its key in `EXTENSION_LOCAL_PUBLIC_KEYS` on the new host; for a third-party one, [trust its publisher](#trusting-a-publisher) again) — the workspace import lists the extensions it found that the new host has not installed. After a **full reinstall** the instance gets a new ID — ask your vendor to re-issue your license for it (a quick "re-key" on their side).
 
 ## The Store tab
 
-The **Store** tab works out of the box and lists the vendor's published extensions as a grid of compact tiles — logo, name, state (installed version, license state, or **Free** when the label applies) and price. A free listing's price follows the **Free** label: it is shown only while something on your instance or in the Store needs a license. Click any tile to open a large details window: a screenshot gallery on one side — step through it with the arrows or the thumbnails, click a screenshot to view it full size — and, beside it, the full description, category tags, source/licence credits and the actions. When the store publishes release notes for the extension, the two most recent releases appear under **What's new**, with a **Full changelog** link to the extension's page on the store. Extensions that ship no artwork show a generated tile carrying their initials.
+When enabled, the **Store** tab lists the vendor's published extensions as a grid of compact tiles — logo, name, state (installed version, license state, or **Free** when the label applies) and price. A free listing's price follows the **Free** label: it is shown only while something on your instance or in the Store needs a license. Click any tile to open a large details window: a screenshot gallery on one side — step through it with the arrows or the thumbnails, click a screenshot to view it full size — and, beside it, the full description, category tags, source/licence credits and the actions. When the store publishes release notes for the extension, the two most recent releases appear under **What's new**, with a **Full changelog** link to the extension's page on the store. Extensions that ship no artwork show a generated tile carrying their initials.
 
 ![Extensions — Store tab](../assets/img/en/93_admin_extensions_store.png)
 
@@ -193,9 +251,9 @@ The catalogue is arranged in five sections — **Strategy, Planning & Transforma
 
 A **service listing** — an offering with nothing to install, such as a support subscription — is sold and licensed like an extension but carries no bundle. Its tile and details window offer **Buy** only, show no version, and say so plainly; once the purchase is confirmed the same entitlement chip (*Renews on …*) appears on the tile, and your confirmation email explains how to use what you bought.
 
-The Store never lists or installs a self-built or community extension: an extension key starting with `local-` or `community-` is refused from the Store, and so is a downloaded bundle whose extension key differs from the listing you installed. Self-built extensions are uploaded on the Installed tab, and community extensions are installed from the Community section below the Store's own listings.
+The Store never lists or installs a self-built or community extension: an extension key starting with `local-` or `community-` is refused from the Store, and so is a downloaded bundle whose extension key differs from the listing you installed. Self-built extensions are uploaded on the Installed tab, and community extensions are installed from the Community section on the Store tab if enabled, otherwise on Installed.
 
-The Store tab is read-only and anonymous: no account, no token, and nothing about your instance is sent anywhere — it only reads the vendor's public catalogue. Air-gapped instances need no configuration — the tab simply shows a friendly hint — and use the file-based flow below; the vendor's storefront website offers the same purchases and downloads from any internet-connected browser. If something between your instance and the store blocks the request — a proxy, a firewall, or bot protection in front of the store — the tab says so and names the HTTP status it got back, so a blocked instance is never mistaken for an air-gapped one.
+The Store tab reads the public catalogue without an account. When the enabled catalogue is unreachable, the page shows a connection notice and offers no batch updates. If the Store is disabled, its tab is hidden.
 
 The instance also **checks the catalogue once a day** and tells you what changed, so a new extension — or a security fix to one you already run — does not wait until somebody happens to open this page. Administrators (anyone whose role grants `admin.manage_extensions`) get a notification in the bell when a new extension is published to the store, and another when an extension they have installed has a newer version. Each change is announced once, and a busy release day arrives as one notification per kind rather than one per extension. Nothing is downloaded or installed — the notification simply brings you here. The daily check can be switched off entirely under [Admin → Settings → Update notifications](settings.md#update-notifications).
 
@@ -226,6 +284,14 @@ When the store publishes a newer version of an installed extension, the Installe
 
 - Updating an extension you have deliberately **disabled** keeps it disabled — the new version lands on disk, but its content stays hidden and nothing runs until you enable it again.
 - Installing a bundle **older** than the installed version asks for an explicit confirmation first: a downgrade may not understand data written by the newer version. Nothing is deleted either way.
+
+**Update all (N)** appears when the Store is reachable and at least one installed Store extension has an eligible update. Review versions and release notes. The queue includes free packages and licences that are active or in grace. Updates needing a licence are listed separately. It excludes services, new installations, Community and reserved internal packages.
+
+![Review of eligible updates](../assets/img/en/93b_update_all.png)
+
+Confirm the selection to update one package at a time. Each update uses the usual signature and preview checks. Downgrades and missing licences are skipped. A failed preview row fails that update. After a known failure the queue continues. **Stop** or leaving the page lets the current item finish and prevents the next one from starting.
+
+If an installation outcome is uncertain, the queue stops. Updates and manual installations stay blocked until the server confirms the result. If you close the summary, leave the page or reload it in the same browser tab, the page resumes checking the installation ID without resubmitting the update. Review failures, skipped items and restart requirements before starting another run.
 
 When the update lands, everyone who can use the extension gets an **Extension Updated** notification in the bell, and can open the same release notes from it. A community data pack is the exception: its update sends no notification, and only administrators can read its release notes. It is on by default and never sent by email; each person can mute it under their notification preferences.
 
@@ -264,7 +330,7 @@ Cancelling never switches anything off immediately: the extension keeps working 
 
 ## Permissions
 
-The whole page and all its API routes are gated by the dedicated `admin.manage_extensions` permission (granted to the built-in Admin role). Extensions can define their own permission keys (`ext.<name>.…`), which appear in **Admin → Users & Roles** once the extension is loaded.
+The Extensions page, publisher list and installations require `admin.manage_extensions`. The grant and removal API operations require `admin.trust_extension_publishers` independently. This permission alone grants no installation rights. Extensions can define their own permission keys (`ext.<name>.…`) under **Admin → Users & Roles**.
 
 ## Advanced field capabilities
 

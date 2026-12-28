@@ -31,7 +31,7 @@ import { usePageSection } from "@/hooks/usePageTitle";
 import { useSearchParams } from "react-router";
 
 import { api, ApiError, isAbortError } from "@/api/client";
-import { useLatestRequest } from "@/hooks/useLatestRequest";
+import { type RequestCtx, useLatestRequest } from "@/hooks/useLatestRequest";
 import MaterialSymbol from "@/components/MaterialSymbol";
 import { useDateFormat } from "@/hooks/useDateFormat";
 import { invalidateExtensionCapabilities } from "@/hooks/useExtensionCapabilities";
@@ -63,13 +63,19 @@ import { droppedEntitlements } from "./extensions/licenseErrors";
 import CommunitySection from "./extensions/CommunitySection";
 import { refusalMessage } from "./extensions/communityRules";
 import RevokedNotice from "./extensions/RevokedNotice";
+import TrustedPublishers from "./extensions/TrustedPublishers";
+import UntrustedPublisherNotice from "./extensions/UntrustedPublisherNotice";
 import {
   canBuy,
+  installsWithoutLicence,
   licensingRelevant,
+  pendingStoreUpdates,
   showFreeLabel,
   storeFilterTags,
 } from "./extensions/storeActionRules";
 import { groupStoreItems } from "./extensions/storeCategories";
+import UpdateAllDialog from "./extensions/UpdateAllDialog";
+import { useUpdateAll } from "./extensions/useUpdateAll";
 import ExtensionChangelog from "@/components/ExtensionChangelog";
 import type { BuyPlan, StoreActionHandlers } from "./extensions/StoreActions";
 import {
@@ -161,6 +167,32 @@ function InstallFromFileButton({
         </Button>
       </span>
     </Tooltip>
+  );
+}
+
+function UpdateAllButton({
+  count,
+  pipelineBusy,
+  storeBusyKey,
+  onReview,
+}: {
+  count: number;
+  pipelineBusy: boolean;
+  storeBusyKey: string | null;
+  onReview: () => void;
+}) {
+  const { t } = useTranslation("admin");
+  if (count === 0) return null;
+  return (
+    <Button
+      variant="outlined"
+      size="small"
+      disabled={pipelineBusy || storeBusyKey !== null}
+      onClick={onReview}
+      startIcon={<MaterialSymbol icon="upgrade" />}
+    >
+      {t("extensions.updateAll.button", { count })}
+    </Button>
   );
 }
 
@@ -324,8 +356,9 @@ export default function ExtensionsAdmin() {
 
   // Bundle install pipeline (shared by store install + manual upload).
   const [install, setInstall] = useState<ExtensionInstall | null>(null);
-  // Bumped when an install or uninstall lands, so the Community section
-  // re-reads its installed / update-available state (it loads on its own).
+  // Bumped when an install or uninstall lands, or a publisher is trusted or
+  // removed, so the Community section and the trusted publishers, which load
+  // on their own, re-read what is installed and trusted.
   const [communityRev, setCommunityRev] = useState(0);
   const [installBusy, setInstallBusy] = useState(false);
   const [installError, setInstallError] = useState<string | null>(null);
@@ -381,33 +414,69 @@ export default function ExtensionsAdmin() {
     [clearPoll, clearClaimPoll],
   );
 
-  const loadAll = useCallback(async () => {
+  // Full and publisher-only refreshes share the installed list. A newer
+  // request supersedes only that read, leaving the Store and license intact.
+  const installedRequest = useLatestRequest();
+  const reloadInstalled = useCallback(async ({ signal, isCurrent }: RequestCtx) => {
     try {
-      const [exts, lic, cat, inst] = await Promise.all([
-        api.get<ExtensionInfo[]>("/admin/extensions"),
-        api.get<LicenseInfo>("/admin/extensions/license").catch(() => null),
-        api
-          .get<StoreCatalog>("/admin/extensions/store/catalog")
-          .catch(() => null),
-        api
-          .get<{ instance_id: string }>("/admin/extensions/instance")
-          .catch(() => null),
-      ]);
+      const exts = await api.get<ExtensionInfo[]>("/admin/extensions", { signal });
+      if (!isCurrent()) return;
       setExtensions(exts);
-      setLicense(lic);
-      setCatalog(cat?.configured === true ? cat : null);
-      setInstanceId(inst?.instance_id ?? "");
       setError(null);
     } catch (e) {
+      if (!isCurrent()) return;
       setError(e instanceof Error ? e.message : String(e));
-    } finally {
-      setLoading(false);
     }
   }, []);
+
+  const allRequest = useLatestRequest();
+  const loadAll = useCallback(
+    () =>
+      allRequest.run(async ({ signal, isCurrent }) => {
+        const [, lic, cat, inst] = await Promise.all([
+          installedRequest.run(reloadInstalled),
+          api.get<LicenseInfo>("/admin/extensions/license", { signal }).catch(() => null),
+          api.get<StoreCatalog>("/admin/extensions/store/catalog", { signal }).catch(() => null),
+          api
+            .get<{ instance_id: string }>("/admin/extensions/instance", { signal })
+            .catch(() => null),
+        ]);
+        if (!isCurrent()) return;
+        setLicense(lic);
+        setCatalog(cat?.configured === true ? cat : null);
+        setInstanceId(inst?.instance_id ?? "");
+        setLoading(false);
+      }),
+    [allRequest, installedRequest, reloadInstalled],
+  );
 
   useEffect(() => {
     void loadAll();
   }, [loadAll]);
+
+  function refreshAfterTrustChange() {
+    setCommunityRev((n) => n + 1);
+    void installedRequest.run(reloadInstalled);
+  }
+
+  // What the page and the app re-read once an install, or a batch of updates,
+  // has landed.
+  const refreshAfterInstall = useCallback(() => {
+    // Content packs can add card types — refresh the metamodel cache.
+    void invalidateMetamodel();
+    // A newly installed extension may grant metamodel authoring
+    // capabilities — drop the capability cache so they appear without
+    // a full page reload.
+    invalidateExtensionCapabilities();
+    void loadAll();
+    setCommunityRev((n) => n + 1);
+  }, [loadAll]);
+
+  // "Update all": every store update that needs no answer from the admin, one
+  // after another through the same routes, from one review.
+  const updateAll = useUpdateAll(refreshAfterInstall);
+  const [updateAllOpen, setUpdateAllOpen] = useState(false);
+  const pendingUpdates = useMemo(() => pendingStoreUpdates(catalog), [catalog]);
 
   const applyInstall = useCallback(
     async (id: string, opts?: { confirmDowngrade?: boolean }) => {
@@ -527,14 +596,7 @@ export default function ExtensionsAdmin() {
             }
             if (next.status === "installed") {
               autoApplyRef.current = false;
-              // Content packs can add card types — refresh the metamodel cache.
-              void invalidateMetamodel();
-              // A newly installed extension may grant metamodel authoring
-              // capabilities — drop the capability cache so they appear without
-              // a full page reload.
-              invalidateExtensionCapabilities();
-              void loadAll();
-              setCommunityRev((n) => n + 1);
+              refreshAfterInstall();
             } else if (next.status === "previewed" && autoApplyRef.current) {
               // One-click store install: apply automatically unless the
               // dry-run flagged failures (then fall back to manual review) or
@@ -563,7 +625,7 @@ export default function ExtensionsAdmin() {
         });
       }, POLL_MS);
     },
-    [clearPoll, pollRequest, loadAll, applyInstall, openUpdateConfirm],
+    [clearPoll, pollRequest, refreshAfterInstall, applyInstall, openUpdateConfirm],
   );
 
   // One pipeline start for both catalogues. A store install is one-click
@@ -837,12 +899,7 @@ export default function ExtensionsAdmin() {
   };
 
   const handleInstallClick = (item: StoreItem) => {
-    if (
-      item.free ||
-      item.entitlement_state === "free" ||
-      item.entitlement_state === "active" ||
-      item.entitlement_state === "grace"
-    ) {
+    if (installsWithoutLicence(item)) {
       // Free extensions (and already-entitled ones) install straight away —
       // no license needed.
       void startStoreInstall(item.key);
@@ -1037,7 +1094,10 @@ export default function ExtensionsAdmin() {
     }
   };
 
-  const needsRestart = extensions.some((x) => x.status === "needs_restart");
+  const restartKeys = extensions
+    .filter((x) => x.status === "needs_restart")
+    .map((x) => x.key);
+  const needsRestart = restartKeys.length > 0;
   const isWorking = install ? !TERMINAL.has(install.status) : false;
   // During a one-click store install the "previewed" state is transient
   // (auto-apply kicks in), so treat it as still-working for the UI.
@@ -1053,7 +1113,14 @@ export default function ExtensionsAdmin() {
   // a one-click store install the buttons re-enabled and dropped their
   // spinner in the middle of the run, right before the auto-apply POST.
   // `installBusy` covers that apply, `autoApplying` the gap around it.
-  const pipelineBusy = isWorking || autoApplying || installBusy;
+  // An "Update all" run is the same pipeline driven by its own queue, so it
+  // blocks the page the same way.
+  const pipelineBusy =
+    isWorking ||
+    autoApplying ||
+    installBusy ||
+    updateAll.status === "running" ||
+    Boolean(updateAll.pendingApply);
   // One hidden input serves every trigger, so opening the picker is one
   // callback rather than a ref threaded through each of them.
   const pickBundleFile = useCallback(() => bundleFileRef.current?.click(), []);
@@ -1300,23 +1367,34 @@ export default function ExtensionsAdmin() {
           content, not to its title, and from here it is on both tabs and in
           every store state — including the one where it is the only way in.
           The rule under the tabs moves to the wrapper so it still spans the
-          full width. */}
+          full width. "Update all" sits beside it for the same reason, and only
+          while there is something to update. */}
       <Box
         sx={{
           display: "flex",
           alignItems: "center",
+          flexWrap: "wrap",
           gap: 1,
           borderBottom: 1,
           borderColor: "divider",
         }}
       >
-        <Tabs value={activeTab} onChange={handleTabChange} sx={{ flex: 1 }}>
+        <Tabs value={activeTab} onChange={handleTabChange} sx={{ flex: "1 1 auto" }}>
           {catalog && <Tab value="store" label={t("extensions.tabs.store", "Store")} />}
           <Tab
             value="installed"
             label={t("extensions.tabs.installed", "Installed")}
           />
         </Tabs>
+        <UpdateAllButton
+          count={pendingUpdates.runnable.length}
+          pipelineBusy={pipelineBusy}
+          storeBusyKey={storeBusyKey}
+          onReview={() => {
+            updateAll.reset();
+            setUpdateAllOpen(true);
+          }}
+        />
         <InstallFromFileButton
           onPick={pickBundleFile}
           hint={t(catalog ? "extensions.store.installFromFileHint" : "extensions.install.help")}
@@ -1447,6 +1525,7 @@ export default function ExtensionsAdmin() {
           busyKey={busyKey}
           isWorking={pipelineBusy}
           refreshKey={communityRev}
+          onPublisherTrusted={refreshAfterTrustChange}
         />
       )}
 
@@ -1616,6 +1695,7 @@ export default function ExtensionsAdmin() {
                             {ext.revoked && (
                               <RevokedNotice reason={ext.revoked.reason} />
                             )}
+                            <UntrustedPublisherNotice extension={ext} />
                           </TableCell>
                           <TableCell>
                             {ext.version}
@@ -1747,6 +1827,8 @@ export default function ExtensionsAdmin() {
             </CardContent>
           </Card>
 
+          <TrustedPublishers refreshKey={communityRev} onChanged={refreshAfterTrustChange} />
+
           {/* Extension-contributed admin panels (third UI extension point) */}
           {adminPanels.map(({ extKey, panel }) => (
             <Card variant="outlined" key={`${extKey}:${panel.id}`}>
@@ -1846,6 +1928,16 @@ export default function ExtensionsAdmin() {
           )}
         </DialogActions>
       </Dialog>
+
+      <UpdateAllDialog
+        open={updateAllOpen}
+        runnable={pendingUpdates.runnable}
+        needsLicence={pendingUpdates.needsLicence}
+        updateAll={updateAll}
+        restartKeys={restartKeys}
+        installedLogos={installedLogos}
+        onClose={() => setUpdateAllOpen(false)}
+      />
 
       {/* License dialog — install gate (with Buy) or plain license entry.
           It nests OVER the install dialog on the applyGate path (a 403 from

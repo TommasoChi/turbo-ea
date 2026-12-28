@@ -280,6 +280,36 @@ class TestSsoCallback:
         assert unlocked.status_code == 200
         assert unlocked.json()["name"] == "Catalog"
 
+    async def test_callback_unlocks_only_the_published_view(
+        self, client, db, portals_env, monkeypatch
+    ):
+        import app.services.sso_service as svc
+
+        await _set_sso_config(db)
+        await _enable_ppm(db)
+        await create_card_type(db, key="Initiative", label="Initiative")
+        resp = await _create_portal(
+            client,
+            portals_env["admin"],
+            card_type="Initiative",
+            view="ppm_portfolio",
+            access_mode="sso",
+        )
+        assert resp.status_code == 201, resp.text
+        monkeypatch.setattr(svc, "exchange_code_for_claims", _fake_exchange())
+        base = "/api/v1/web-portals/public/catalog"
+        assert (await client.get(f"{base}/cards")).status_code == 401
+        callback = await client.post(
+            f"{base}/sso/callback",
+            json={"code": "authz-code", "redirect_uri": "http://test/portal/sso-callback"},
+        )
+        assert callback.status_code == 200
+        assert (await client.get(f"{base}/ppm/portfolio")).status_code == 200
+        assert (await client.get(f"{base}/cards")).status_code == 404
+        assert (
+            await client.get(f"{base}/relation-options?type_key=Application")
+        ).status_code == 404
+
     async def test_callback_cookie_stays_lax_over_https(self, client, db, portals_env, monkeypatch):
         """A portal is never framed by another site, so it keeps the Lax
         cookie; only the diagram embed opts into the cross-site shape."""

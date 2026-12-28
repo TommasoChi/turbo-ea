@@ -223,6 +223,14 @@ Each portal has an **access mode** that controls who can open it:
 
 Unpublishing a portal immediately revokes access in every mode.
 
+### Best practice: limit who can reach a portal
+
+A portal publishes data from your architecture repository, so decide who can reach it the same way as for Turbo EA itself (see [Network exposure](../getting-started/setup.md#network-exposure)).
+
+- **Keep a portal with internal content on your internal network.** Let only approved corporate devices reach it, through your VPN or a zero-trust access gateway, with network rules in front of Turbo EA.
+- **Choose Sign in with SSO for anything that is not meant for everyone.** Network rules and SSO add to each other; neither replaces the other.
+- **Open a portal to the internet in Anyone with the link mode only for content you would publish on your website.** In that mode the link is the only protection: whoever has it can read the portal.
+
 ## Portal Access
 
 Portals are accessed at:
@@ -232,6 +240,8 @@ https://your-turbo-ea-domain/portal/{slug}
 ```
 
 For a **public** portal no login is required. For an **SSO-gated** portal, visitors are prompted to sign in first. In both cases visitors can browse the card list, search, and view card details — but only the properties you've enabled are shown.
+
+On a **Card list** portal, the search box looks in the card name, and in the description while the **Description** row is switched on for the portal. A card's alias never affects public matching, ordering or pagination. Only the published view is available. If an operator disables the module behind a board, its data and metadata return 404 until the module is enabled again.
 
 !!! note
     Portals are read-only. Visitors cannot edit, comment, or interact with cards. Comments and history are never exposed on portals. Stakeholders are shown only while the **Stakeholders** row is switched on, and then only as a role and a display name — never a user's id or email address.

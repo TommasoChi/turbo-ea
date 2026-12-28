@@ -503,7 +503,9 @@ For eksempel ville et "Køb SaaS"-princip få AI'en til at flage on-premise- ell
 
 ![Metamodel-grafvisualisering](../assets/img/da/38_metamodel_graph.png)
 
-Fanebladet **Metamodel-graf** viser et visuelt SVG-diagram over alle korttyper og deres relationstyper. Dette er en skrivebeskyttet visualisering, der hjælper dig med at forstå forbindelserne i din metamodel ved et blik.
+**Metamodelgrafen** grupperer synlige typer efter kategori. Følg en pil til målet for at læse relationen. Forbindelser kan krydse lag, løbe over en række eller vende tilbage til samme type; parallelle forbindelser har separate etiketter.
+
+Hold markøren over en type for at fremhæve dens forbindelser eller over en etiket for at følge en linje. Rul gennem modellen. Brug **Tab** til at fokusere en type og **Enter** eller **mellemrum** til at åbne detaljer. Lange navne og udsagnsord kan forkortes; hele teksten vises i værktøjstippet.
 
 <div id="compliance-reguleringer" markdown="1">
 

@@ -4,6 +4,7 @@ import copy
 import logging
 import re
 import uuid
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from typing import Annotated
 
@@ -46,7 +47,6 @@ from app.services import ppm_portfolio_service as ppm_portfolio
 from app.services import process_map_service as process_map
 from app.services.attachment_validation import RASTER_IMAGE_MIME_TYPES
 from app.services.card_scope import MAX_PAGE
-from app.services.card_search import card_search_filter, card_search_rank
 from app.services.cost_field_filter import cost_field_keys_from_card_schema
 from app.services.lifecycle import lifecycle_in_effect_sql
 from app.services.permission_service import PermissionService
@@ -143,6 +143,14 @@ async def _ppm_enabled(db: AsyncSession) -> bool:
 async def _bpm_enabled(db: AsyncSession) -> bool:
     """Whether the BPM module is switched on for this instance."""
     return await _module_enabled(db, "bpmEnabled", True)
+
+
+# The optional module behind each board view. A card list belongs to no module,
+# whatever its card type, so "cards" has no entry.
+_VIEW_MODULES = {
+    "ppm_portfolio": _ppm_enabled,
+    "process_navigator": _bpm_enabled,
+}
 
 
 async def _validate_view(
@@ -905,6 +913,15 @@ async def require_portal_access(
     return portal
 
 
+async def _require_portal_view(portal: WebPortal, db: AsyncSession, *views: str) -> None:
+    """Each public data route serves only its published view and enabled module."""
+    if portal.view not in views:
+        raise HTTPException(404, "Portal not found")
+    module_enabled = _VIEW_MODULES.get(portal.view)
+    if module_enabled is not None and not await module_enabled(db):
+        raise HTTPException(404, "Portal not found")
+
+
 @router.get("/public/{slug}/gate")
 async def get_portal_gate(
     slug: str,
@@ -966,12 +983,70 @@ async def portal_sso_callback(
     return {"ok": True}
 
 
+async def _public_relation_types(db: AsyncSession, card_type: str) -> list[dict]:
+    """Filter options for the card list, excluding hidden relations and hidden related types."""
+    rel_types_result = await db.execute(
+        select(RelationType).where(
+            or_(
+                RelationType.source_type_key == card_type,
+                RelationType.target_type_key == card_type,
+            ),
+            RelationType.is_hidden == False,  # noqa: E712
+        )
+    )
+    rel_types_raw = rel_types_result.scalars().all()
+
+    # Collect all related type keys to batch-fetch their labels + hidden status
+    related_type_keys = set()
+    for rt in rel_types_raw:
+        if rt.source_type_key != card_type:
+            related_type_keys.add(rt.source_type_key)
+        if rt.target_type_key != card_type:
+            related_type_keys.add(rt.target_type_key)
+
+    type_labels: dict[str, str] = {}
+    hidden_type_keys: set[str] = set()
+    if related_type_keys:
+        labels_result = await db.execute(
+            select(CardType.key, CardType.label, CardType.is_hidden).where(
+                CardType.key.in_(related_type_keys)
+            )
+        )
+        for row in labels_result.all():
+            type_labels[row.key] = row.label
+            if row.is_hidden:
+                hidden_type_keys.add(row.key)
+
+    rel_types = []
+    for rt in rel_types_raw:
+        other_type = rt.target_type_key if rt.source_type_key == card_type else rt.source_type_key
+        # Skip relations where the other end type is hidden
+        if other_type in hidden_type_keys:
+            continue
+        rel_types.append(
+            {
+                "key": rt.key,
+                "label": rt.label,
+                "reverse_label": rt.reverse_label,
+                "source_type_key": rt.source_type_key,
+                "target_type_key": rt.target_type_key,
+                "other_type_key": other_type,
+                "other_type_label": type_labels.get(other_type, other_type),
+                "translations": rt.translations or {},
+            }
+        )
+    return rel_types
+
+
 @router.get("/public/{slug}")
 async def get_public_portal(
     slug: str,
     portal: WebPortal = Depends(require_portal_access),
     db: AsyncSession = Depends(get_db),
 ):
+    await _require_portal_view(portal, db, *_VIEWS)
+    is_card_list = portal.view == "cards"
+
     # Also return the type metadata so frontend can render properly
     fst_result = await db.execute(select(CardType).where(CardType.key == portal.card_type))
     fst = fst_result.scalar_one_or_none()
@@ -993,59 +1068,7 @@ async def get_public_portal(
             "translations": fst.translations or {},
         }
 
-    # Fetch available relation types for this card type (for filter options)
-    rel_types_result = await db.execute(
-        select(RelationType).where(
-            or_(
-                RelationType.source_type_key == portal.card_type,
-                RelationType.target_type_key == portal.card_type,
-            ),
-            RelationType.is_hidden == False,  # noqa: E712
-        )
-    )
-    rel_types_raw = rel_types_result.scalars().all()
-
-    # Collect all related type keys to batch-fetch their labels + hidden status
-    related_type_keys = set()
-    for rt in rel_types_raw:
-        if rt.source_type_key != portal.card_type:
-            related_type_keys.add(rt.source_type_key)
-        if rt.target_type_key != portal.card_type:
-            related_type_keys.add(rt.target_type_key)
-
-    type_labels: dict[str, str] = {}
-    hidden_type_keys: set[str] = set()
-    if related_type_keys:
-        labels_result = await db.execute(
-            select(CardType.key, CardType.label, CardType.is_hidden).where(
-                CardType.key.in_(related_type_keys)
-            )
-        )
-        for row in labels_result.all():
-            type_labels[row.key] = row.label
-            if row.is_hidden:
-                hidden_type_keys.add(row.key)
-
-    rel_types = []
-    for rt in rel_types_raw:
-        other_type = (
-            rt.target_type_key if rt.source_type_key == portal.card_type else rt.source_type_key
-        )
-        # Skip relations where the other end type is hidden
-        if other_type in hidden_type_keys:
-            continue
-        rel_types.append(
-            {
-                "key": rt.key,
-                "label": rt.label,
-                "reverse_label": rt.reverse_label,
-                "source_type_key": rt.source_type_key,
-                "target_type_key": rt.target_type_key,
-                "other_type_key": other_type,
-                "other_type_label": type_labels.get(other_type, other_type),
-                "translations": rt.translations or {},
-            }
-        )
+    rel_types = await _public_relation_types(db, portal.card_type) if is_card_list else []
 
     # What a visitor may filter on, resolved here once for the viewer and by
     # the same function the cards route enforces with.
@@ -1055,10 +1078,13 @@ async def get_public_portal(
 
     # Fetch tag groups applicable to this portal's card type (honour
     # `restrict_to_types`) so the filter bar only offers relevant groups —
-    # none at all when the page hides tags: their names are not published.
-    tag_groups_result = await db.execute(select(TagGroup).order_by(TagGroup.name))
+    # none at all when the page hides tags (their names are not published) or
+    # is a board, which has no such filter bar.
     tag_groups = []
-    shown_groups = tag_groups_result.scalars().all() if visibility.shows_built_in("tags") else []
+    shown_groups: Sequence[TagGroup] = []
+    if is_card_list and visibility.shows_built_in("tags"):
+        tag_groups_result = await db.execute(select(TagGroup).order_by(TagGroup.name))
+        shown_groups = tag_groups_result.scalars().all()
     for tg in shown_groups:
         if tg.restrict_to_types and portal.card_type not in tg.restrict_to_types:
             continue
@@ -1082,7 +1108,7 @@ async def get_public_portal(
         "slug": portal.slug,
         "description": portal.description,
         "card_type": portal.card_type,
-        "view": portal.view or "cards",
+        "view": portal.view,
         "filters": portal_card_filters.public_filters(portal.filters),
         "display_fields": portal.display_fields,
         "card_config": portal.card_config,
@@ -1096,7 +1122,7 @@ async def get_public_portal(
             await portal_stakeholders.public_stakeholder_payload(
                 db, portal.card_type, portal.filters, visibility
             )
-            if (portal.view or "cards") == "cards"
+            if is_card_list
             else {}
         ),
     }
@@ -1134,12 +1160,16 @@ async def get_public_portal_relation_options(
 ):
     """Return card name/id pairs for a given type, for filter dropdowns.
 
+    A card-list route: a portal published with any other view answers 404.
+
     M-7: Only returns cards that are actually related to at least one card
     visible through the portal (matching the portal's card_type and filters),
     and only through a relation type the portal shows: the page offers this
     filter for those alone, and any other answer would publish the names of
     cards the portal hides.
     """
+    await _require_portal_view(portal, db, "cards")
+
     _check_query_length("type_key", type_key, _TYPE_KEY_CHARS)
     visibility = await portal_visibility.load_portal_visibility(
         db, portal.card_type, portal.card_config
@@ -1203,6 +1233,7 @@ async def get_public_portal_card_logo(
     db: AsyncSession = Depends(get_db),
 ) -> Response:
     """Serve a logo only within the published card list of this public or SSO portal."""
+    await _require_portal_view(portal, db, "cards")
     if len(card_id) > MAX_UUID_CHARS:
         raise HTTPException(404, "Not found")
     return await card_logo_access.portal_logo(db, portal, path_uuid_or_404(card_id.strip()))
@@ -1260,14 +1291,18 @@ async def get_public_portal_cards(
 ):
     """Public endpoint: returns cards for a published portal with optional filtering.
 
+    A card-list route: a portal published with any other view answers 404.
+
     Each card carries only what the portal's page shows (``card_config.toggles``),
     and a filter or sort on anything else is ignored: a filtered ``total`` would
-    otherwise reveal the value the page hides. A visitor filters with
+    otherwise reveal the value the page hides. ``search`` matches the card name,
+    and the description while the portal shows it. A visitor filters with
     ``filters`` (or the legacy parameters ``subtype``, ``tag_ids``,
     ``attr_filters``, ``relation_filters``, ``related_type`` / ``related_id``);
     both are cut to the portal's ``visitor_filters.allowed`` and, when both
     are sent, both apply.
     """
+    await _require_portal_view(portal, db, "cards")
     _check_query_length("search", search, _SEARCH_CHARS)
     _check_query_length("subtype", subtype, _TYPE_KEY_CHARS)
     _check_query_length("related_type", related_type, _TYPE_KEY_CHARS)
@@ -1283,9 +1318,12 @@ async def get_public_portal_cards(
     q = select(Card).where(*scope)
     count_q = select(func.count(Card.id)).where(*scope)
 
-    # Apply user-supplied search
+    # Apply user-supplied search, over what the portal shows only
+    search_rank = None
     if search:
-        match = card_search_filter(search, in_description=visibility.shows_built_in("description"))
+        match, search_rank = portal_card_filters.public_search(
+            search, shows_description=visibility.shows_built_in("description")
+        )
         q = q.where(match)
         count_q = count_q.where(match)
 
@@ -1327,9 +1365,10 @@ async def get_public_portal_cards(
     # otherwise be name-ascending, which relevance *refines* (each tier is
     # still name-ascending) rather than contradicts. A visitor who picked a
     # different column or direction keeps exactly what they asked for (#918).
-    if search and sort_by == "name" and sort_dir != "desc":
-        order.insert(0, card_search_rank(search).asc())
-    q = q.order_by(*order)
+    if search_rank is not None and sort_by == "name" and sort_dir != "desc":
+        order.insert(0, search_rank.asc())
+    # Equal ranks and names must keep the same page across requests.
+    q = q.order_by(*order, Card.id.asc())
     q = q.offset((page - 1) * page_size).limit(page_size)
 
     total_result = await db.execute(count_q)
@@ -1537,12 +1576,7 @@ async def get_public_portal_ppm_portfolio(
     A 404 (never a 400) is returned when the portal is not a portfolio portal or
     the module is off, so a card-portal slug never confirms that this route exists.
     """
-    if (portal.view or "cards") != "ppm_portfolio":
-        raise HTTPException(404, "Portal not found")
-    # Defence in depth: switching the PPM module off must take every portfolio
-    # portal dark, without an admin having to remember to unpublish each one.
-    if not await _ppm_enabled(db):
-        raise HTTPException(404, "Portal not found")
+    await _require_portal_view(portal, db, "ppm_portfolio")
 
     _check_query_length("group_by", group_by, _GROUP_BY_CHARS)
     scope = ppm_portfolio.PortfolioScope.from_portal_filters(portal.filters)
@@ -1573,23 +1607,6 @@ async def get_public_portal_ppm_portfolio(
     )
 
 
-async def _require_navigator_portal(portal: WebPortal, db: AsyncSession) -> None:
-    """Guard shared by both Process Navigator routes.
-
-    A 404 (never a 400) is returned when the portal does not carry that view, so
-    a card-portal slug never confirms these routes exist. The module check is
-    defence in depth: switching BPM off must take every navigator portal dark
-    without an admin having to remember to unpublish each one.
-
-    Factored out rather than repeated so the second route cannot be added with
-    only half the guard.
-    """
-    if (portal.view or "cards") != "process_navigator":
-        raise HTTPException(404, "Portal not found")
-    if not await _bpm_enabled(db):
-        raise HTTPException(404, "Portal not found")
-
-
 @router.get("/public/{slug}/bpm/process-map", response_model=BpmPublicProcessMap)
 @limiter.limit("60/minute")
 async def get_public_portal_process_map(
@@ -1612,7 +1629,7 @@ async def get_public_portal_process_map(
     there is no switch to turn it on — a navigator portal publishes how the
     organisation works, not which systems run it. See ``app/schemas/bpm_public.py``.
     """
-    await _require_navigator_portal(portal, db)
+    await _require_portal_view(portal, db, "process_navigator")
 
     scope = process_map.ProcessScope.from_portal_filters(portal.filters)
     # The landscape behind a process is not published, so it is not loaded:
@@ -1649,7 +1666,7 @@ async def get_public_portal_process_flow(
     returns an empty flow — and its steps stay empty too, because that legacy
     save path populates ``process_elements`` with no approval involved.
     """
-    await _require_navigator_portal(portal, db)
+    await _require_portal_view(portal, db, "process_navigator")
 
     if len(process_id) > MAX_UUID_CHARS:
         raise HTTPException(404, "Process not found")

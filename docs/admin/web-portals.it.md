@@ -137,6 +137,14 @@ La **modalità SSO** riutilizza il Single Sign-On già configurato in **Admin > 
 !!! note
     **Accedi con SSO** è selezionabile solo quando il Single Sign-On è configurato. Riutilizza lo stesso URI di reindirizzamento dell'accesso normale (`/auth/callback`) presso il tuo provider di identità, quindi **non è necessaria alcuna configurazione aggiuntiva** — se l'accesso funziona, funziona anche il SSO del portale. I visitatori con una sessione attiva presso il provider di identità accedono automaticamente, senza clic. Annullare la pubblicazione di un portale revoca immediatamente l'accesso in ogni modalità.
 
+### Buona pratica: limitare chi può raggiungere un portale
+
+Un portale pubblica dati del tuo repository di architettura, quindi decidi chi può raggiungerlo con gli stessi criteri usati per Turbo EA stesso (vedi [Esposizione in rete](../getting-started/setup.md#esposizione-in-rete)).
+
+- **Mantieni sulla rete interna un portale con contenuti interni.** Consenti l'accesso solo ai dispositivi aziendali approvati, tramite la tua VPN o un gateway di accesso zero-trust, con regole di rete a monte di Turbo EA.
+- **Scegli «Accedi con SSO» per tutto ciò che non è destinato a tutti.** Le regole di rete e l'SSO si completano a vicenda; nessuno dei due sostituisce l'altro.
+- **Apri un portale a Internet in modalità «Chiunque abbia il link» solo per contenuti che pubblicheresti sul tuo sito web.** In questa modalità il link è l'unica protezione: chiunque lo abbia può leggere il portale.
+
 ## Creazione di un portale
 
 1. Navigate su **Admin > Impostazioni > Portali web**
@@ -225,7 +233,9 @@ I portali sono accessibili su:
 https://your-turbo-ea-domain/portal/{slug}
 ```
 
-Non è richiesto alcun login. I visitatori possono sfogliare l'elenco delle card, cercare e visualizzare i dettagli delle card — ma solo le proprietà che avete abilitato vengono mostrate.
+Per un portale **pubblico** non è richiesto alcun login. Nei portali **protetti da SSO** i visitatori devono prima accedere. In entrambi i casi possono sfogliare l’elenco delle schede, effettuare ricerche e consultare i dettagli delle schede. Sono visibili solo le proprietà che hai abilitato.
+
+In un portale **Elenco schede**, la ricerca esamina il nome e, quando la riga **Descrizione** è attiva, la descrizione. L’alias non influisce mai su corrispondenze pubbliche, ordinamento o paginazione. È disponibile solo la vista pubblicata. Se un operatore disabilita il modulo di una bacheca, dati e metadati restituiscono 404 finché il modulo non viene riabilitato.
 
 !!! note
     I portali sono di sola lettura. I visitatori non possono modificare, commentare o interagire con le card. Commenti e cronologia non vengono mai esposti sui portali. Gli stakeholder sono mostrati solo finché la riga **Stakeholder** è attiva, e solo come ruolo e nome visualizzato, mai con l'ID o l'indirizzo e-mail di un utente.

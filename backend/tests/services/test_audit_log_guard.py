@@ -161,15 +161,55 @@ def records(handler_source: str, helpers: set[str]) -> bool:
     return bool(_RECORD.search(handler_source)) or _calls(handler_source, helpers)
 
 
+def _publisher_service() -> Path:
+    return _V1.parents[1] / "services" / "extensions" / "publisher_actions.py"
+
+
+def _publisher_writers(tree: ast.Module) -> set[tuple[str, str]]:
+    """Resolve the imported service module and its auditing actions, never a bare method name."""
+    aliases = {
+        alias.asname or alias.name
+        for node in tree.body
+        if isinstance(node, ast.ImportFrom)
+        and not node.level
+        and node.module == "app.services.extensions"
+        for alias in node.names
+        if alias.name == "publisher_actions"
+    }
+    if not aliases:
+        return set()
+    service = ast.parse(_publisher_service().read_text(encoding="utf-8"))
+    # Logging a refused grant alone does not audit a successful grant.
+    for node in ast.walk(service):
+        if isinstance(node, ast.ExceptHandler):
+            node.body = [ast.Pass()]
+    source = ast.unparse(service)
+    writers = recording_helpers(ast.parse(source), source)
+    return {(alias, name) for alias in aliases for name in writers}
+
+
+def _awaits_writer(handler: ast.AST, writers: set[tuple[str, str]]) -> bool:
+    for node in ast.walk(handler):
+        match node:
+            case ast.Await(
+                value=ast.Call(func=ast.Attribute(value=ast.Name(id=module), attr=name))
+            ):
+                if (module, name) in writers:
+                    return True
+    return False
+
+
 def _write_routes(module: str) -> dict[str, bool]:
     """``{handler name: records?}`` for every write route in ``module``."""
     source = (_V1 / module).read_text(encoding="utf-8")
     tree = ast.parse(source)
     helpers = recording_helpers(tree, source)
+    writers = _publisher_writers(tree)
     return {
         node.name: records(ast.get_source_segment(source, node) or "", helpers)
+        or _awaits_writer(node, writers)
         for node in tree.body
-        if _is_write_route(node)
+        if isinstance(node, ast.AsyncFunctionDef) and _is_write_route(node)
     }
 
 
@@ -220,6 +260,42 @@ def test_scan_sees_delegated_record():
     assert records("    await audit_log.record(db, action='x', category='admin')\n", set())
     assert not records("    await _unrelated()\n", helpers)
     assert not records("    await event_bus.publish('x', {})\n", helpers)
+
+
+@pytest.mark.parametrize(("verb", "action"), [("post", "grant"), ("delete", "remove")])
+def test_publisher_delegate_requires_audit(tmp_path, monkeypatch, verb, action):
+    routes = tmp_path / "api" / "v1"
+    services = tmp_path / "services" / "extensions"
+    routes.mkdir(parents=True)
+    services.mkdir(parents=True)
+    monkeypatch.setattr(guard_module, "_V1", routes)
+    service = services / "publisher_actions.py"
+    route = routes / "extensions.py"
+    handler = (
+        "from app.services.extensions import publisher_actions\n"
+        f"@router.{verb}('/publishers')\nasync def write(db):\n"
+        f"    await publisher_actions.{action}(db)\n"
+    )
+    writer = f"async def {action}(db):\n    await audit_log.record(db)\n"
+    route.write_text(handler)
+    service.write_text(writer)
+    assert _write_routes(route.name) == {"write": True}
+    service.write_text(writer.replace("audit_log.record(db)", "db.commit()"))
+    assert _write_routes(route.name) == {"write": False}
+    service.write_text(
+        f"async def {action}(db):\n    try:\n        await db.commit()\n"
+        "    except ValueError:\n        await audit_log.record(db, outcome='failure')\n"
+    )
+    assert _write_routes(route.name) == {"write": False}
+    service.write_text(writer)
+    for invalid in (
+        handler.replace("await ", ""),
+        handler.replace("await publisher_actions.", "await other."),
+        handler.replace("app.services.extensions", "app.other"),
+        handler.replace(f"await publisher_actions.{action}(db)", "pass"),
+    ):
+        route.write_text(invalid)
+        assert _write_routes(route.name) == {"write": False}
 
 
 def test_settings_helper_is_recognised():
@@ -677,7 +753,7 @@ def details_violations(source: str) -> list[str]:
 class TestDetailsContract:
     def test_every_writer_passes_contract_shaped_details(self):
         found = []
-        for path in sorted(_V1.glob("*.py")):
+        for path in [*sorted(_V1.glob("*.py")), _publisher_service()]:
             for problem in details_violations(path.read_text(encoding="utf-8")):
                 found.append(f"{path.name}:{problem}")
         assert not found, (

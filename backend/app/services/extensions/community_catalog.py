@@ -10,8 +10,9 @@ Two tiers:
   limits by ``bundle.community_problems`` at install and at every boot, and
   applied append-only.
 * ``code`` — ``local-<publisher>--<name>``, signed by its author; installs
-  only once the operator lists ``<publisher>=<key>`` in
-  ``EXTENSION_LOCAL_PUBLIC_KEYS``.
+  only once the publisher's key is trusted: listed as ``<publisher>=<key>`` in
+  ``EXTENSION_LOCAL_PUBLIC_KEYS``, or trusted on the Extensions page
+  (``publisher_trust``).
 
 Everything read from the network here is untrusted, and the rules are the
 community language library's (``language_catalogue``), whose download helper
@@ -56,12 +57,18 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.config import APP_VERSION, COMMUNITY_REPO_URL, DEFAULT_EXTENSION_COMMUNITY_URL
+from app.config import (
+    APP_VERSION,
+    COMMUNITY_REPO_URL,
+    DEFAULT_EXTENSION_COMMUNITY_URL,
+    settings,
+)
 from app.core.extension_signing import (
     PUBLISHER_PATTERN,
     community_public_keys,
     identify_bundle_signer,
     publisher_public_keys,
+    trusted_publishers,
 )
 from app.models.extension import Extension
 from app.services import catalogue_common as cc
@@ -75,6 +82,7 @@ from app.services.extensions.bundle import (
     MANIFEST_NAME,
     SIGNATURE_NAME,
     VALID_CAPABILITIES,
+    community_tab,
     key_origin,
     split_scoped_key,
 )
@@ -150,7 +158,7 @@ MESSAGES = {
     REVOKED: "This extension has been revoked by the community catalogue.",
     INCOMPATIBLE: "This extension needs a newer version of Turbo EA.",
     PUBLISHER_NOT_TRUSTED: (
-        "The publisher of this extension is not trusted here yet: add its key to "
+        "The publisher of this extension is not trusted here yet. Add its key to "
         "EXTENSION_LOCAL_PUBLIC_KEYS and restart the backend."
     ),
     PUBLISHER_KEY_MISMATCH: (
@@ -195,8 +203,17 @@ class CommunityError(Exception):
         self.detail = detail
 
     @property
+    def status(self) -> int:
+        """The HTTP status a route answers with."""
+        return STATUS.get(self.code, 502)
+
+    @property
     def message(self) -> str:
         base = MESSAGES.get(self.code, "The community catalogue refused the request.")
+        if self.code == PUBLISHER_NOT_TRUSTED and settings.EXTENSION_IN_APP_PUBLISHER_TRUST:
+            base += (
+                f" Alternatively, trust it from the Community section of the {community_tab()} tab."
+            )
         return f"{base} {self.detail}" if self.detail else base
 
 
@@ -489,8 +506,13 @@ def annotate(
     installed: Mapping[str, str],
     publishers: Mapping[str, str],
     repo_url: str | None,
+    sources: Mapping[str, str] | None = None,
 ) -> dict[str, Any]:
-    """One catalogue item as ``GET /admin/extensions/community/catalog`` serves it."""
+    """One catalogue item as ``GET /admin/extensions/community/catalog`` serves it.
+
+    ``publishers`` are the trusted keys by publisher and ``sources`` where each
+    was trusted (``server`` / ``app``).
+    """
     installed_version = installed.get(entry["key"])
     code = entry["tier"] == TIER_CODE
     key_name = split_scoped_key(
@@ -518,6 +540,7 @@ def annotate(
         "update_available": store_update_available(entry["version"], installed_version),
         "compatible": _compatible(entry["core_min"]),
         "publisher_trust": publisher_trust(entry, publishers),
+        "publisher_trust_source": (sources or {}).get(entry["publisher"]) if code else None,
         "publisher_key": entry["publisher_key"] if code else None,
         "publisher_key_fingerprint": fingerprint(entry["publisher_key"]) if code else None,
         "trust_line": f"{entry['publisher']}={entry['publisher_key']}" if code else None,
@@ -535,6 +558,7 @@ def listing(
     fetched_at: str | None,
     installed: Mapping[str, str],
     publishers: Mapping[str, str],
+    sources: Mapping[str, str] | None = None,
 ) -> dict[str, Any]:
     """The catalogue payload. Revoked entries are left out, and so are data
     entries while this build has no community key."""
@@ -547,7 +571,15 @@ def listing(
             continue
         if shown.revocation(entry["key"], entry["version"], entry["publisher"]) is not None:
             continue
-        items.append(annotate(entry, installed=installed, publishers=publishers, repo_url=repo))
+        items.append(
+            annotate(
+                entry,
+                installed=installed,
+                publishers=publishers,
+                repo_url=repo,
+                sources=sources,
+            )
+        )
     return {
         "enabled": True,
         "status": status,
@@ -555,6 +587,7 @@ def listing(
         "fetched_at": fetched_at,
         "repo_url": repo,
         "data_tier_available": data_tier,
+        "in_app_trust": settings.EXTENSION_IN_APP_PUBLISHER_TRUST,
         "items": items,
     }
 
@@ -567,6 +600,7 @@ def disabled_listing() -> dict[str, Any]:
         "fetched_at": None,
         "repo_url": None,
         "data_tier_available": False,
+        "in_app_trust": False,
         "items": [],
     }
 
@@ -710,6 +744,7 @@ async def catalogue(url: str, *, refresh: bool) -> dict[str, Any]:
             fetched_at = await _store(url, index) or fetched_at
     async with async_session() as db:
         installed = await installed_versions(db)
+    trusted = trusted_publishers()
     return listing(
         url,
         index,
@@ -717,7 +752,8 @@ async def catalogue(url: str, *, refresh: bool) -> dict[str, Any]:
         stale=stale,
         fetched_at=fetched_at,
         installed=installed,
-        publishers=publisher_public_keys(),
+        publishers={name: entry.key for name, entry in trusted.items()},
+        sources={name: entry.source for name, entry in trusted.items()},
     )
 
 
@@ -795,13 +831,13 @@ class Download:
     filename: str
 
 
-async def download(url: str, key: str) -> Download:
-    """Fetch a fresh index, check the entry for ``key`` and download its bundle.
+async def fresh_entry(url: str, key: str) -> dict[str, Any]:
+    """The entry for ``key`` in an index downloaded now: listed and not revoked.
 
-    Raises :class:`CommunityError` with a refusal code. No session is open:
-    the freshly downloaded index is cached through a short session of its own,
-    so the revocation an install is checked against is never older than the
-    install itself.
+    Raises :class:`CommunityError` with a refusal code — never falls back to
+    the cached copy. No session is open: the freshly downloaded index is
+    cached through a short session of its own, so the revocation an install or
+    a trust decision is checked against is never older than the decision.
     """
     if not url:
         raise CommunityError(DISABLED)
@@ -818,6 +854,15 @@ async def download(url: str, key: str) -> Download:
         raise CommunityError(NOT_LISTED)
     if index.revocation(key, entry["version"], entry["publisher"]) is not None:
         raise CommunityError(REVOKED)
+    return entry
+
+
+async def download(url: str, key: str) -> Download:
+    """Check the :func:`fresh_entry` for ``key`` and download its bundle.
+
+    Raises :class:`CommunityError` with a refusal code. No session is open.
+    """
+    entry = await fresh_entry(url, key)
     check_installable(entry, publisher_public_keys())
     target = bundle_url(url, entry["key"], entry["version"])
     try:

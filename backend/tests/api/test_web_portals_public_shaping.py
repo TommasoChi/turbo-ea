@@ -12,6 +12,7 @@ Integration tests requiring a PostgreSQL test database.
 from __future__ import annotations
 
 import json
+from uuid import UUID
 
 import pytest
 
@@ -38,6 +39,7 @@ APP_SCHEMA = [
             {"key": "hiddenField", "label": "Hidden", "type": "text"},
             {"key": "third", "label": "Third", "type": "text"},
             {"key": "costTotalAnnual", "label": "Cost", "type": "cost"},
+            {"key": "costErp", "label": "ERP cost", "type": "cost"},
             {"key": "fourth", "label": "Fourth", "type": "text"},
         ],
     }
@@ -89,6 +91,7 @@ async def env(db):
             "third": "3",
             "fourth": "4",
             "costTotalAnnual": 1000,
+            "costErp": "internal",
             "notInSchema": "orphan",
         },
     )
@@ -192,10 +195,12 @@ class TestHiddenValuesCannotBeProbed:
 
     async def test_search_does_not_match_a_hidden_description(self, client, env):
         # CRM's description holds "relationship"; the page hides descriptions.
-        assert (await _cards(client, "?search=relationship"))["total"] == 0
+        payload = await _cards(client, "?search=relationship")
+        assert payload["total"] == 0 and payload["items"] == []
 
     async def test_search_still_matches_the_name(self, client, env):
         data = await _cards(client, "?search=CRM")
+        assert data["total"] == 1
         assert [item["name"] for item in data["items"]] == ["CRM"]
 
     async def test_tag_filter_while_tags_are_hidden_is_ignored(self, client, env):
@@ -218,6 +223,62 @@ class TestHiddenValuesCannotBeProbed:
         # By data quality, descending, CRM (90) would come first; by name,
         # descending, ERP does.
         assert [item["name"] for item in data["items"]] == ["ERP", "CRM"]
+
+    async def test_search_matches_a_shown_description(self, client, db, env):
+        shown = {key: value for key, value in TOGGLES.items() if key != "description"}
+        env["portal"].card_config = {"toggles": shown}
+        await db.flush()
+        data = await _cards(client, "?search=relationship")
+        assert data["total"] == 1
+        assert [item["name"] for item in data["items"]] == ["CRM"]
+
+    async def test_search_does_not_match_the_alias(self, client, db, env):
+        await create_card(db, card_type="Application", name="Payroll", alias="Zephyr")
+        data = await _cards(client, "?search=Zephyr")
+        assert data["total"] == 0
+        assert data["items"] == []
+
+    async def test_the_alias_does_not_move_a_card_in_the_search_order(self, client, db, env):
+        # Both names match in the same relevance tier (the term starts a word),
+        # so they sort by name. Ranked on its alias, which starts with the
+        # term, "Beta Ledger" would come first.
+        await create_card(db, card_type="Application", name="Alpha Ledger")
+        await create_card(db, card_type="Application", name="Beta Ledger", alias="Ledger-v2")
+        data = await _cards(client, "?search=ledger")
+        assert [item["name"] for item in data["items"]] == ["Alpha Ledger", "Beta Ledger"]
+
+    async def test_alias_change_preserves_public_pages(self, client, db, env):
+        # Insert the larger ID first so insertion order cannot stand in for the tie-break.
+        higher = await create_card(db, name="General Ledger")
+        higher.id = UUID(int=2)
+        await db.flush()
+        lower = await create_card(db, name="General Ledger")
+        lower.id = UUID(int=1)
+        await db.flush()
+
+        async def read_pages():
+            pages = []
+            for page in (1, 2):
+                data = await _cards(client, f"?search=ledger&page_size=1&page={page}")
+                assert data["total"] == 2
+                pages.append([item["id"] for item in data["items"]])
+            return pages, data["total"]
+
+        pages_before, total_before = await read_pages()
+        higher.alias = "Ledger"
+        await db.flush()
+        pages_after, total_after = await read_pages()
+        assert (pages_after, total_after) == (pages_before, total_before)
+        assert pages_after == [[str(lower.id)], [str(higher.id)]]
+
+    async def test_cost_erp_is_hidden_from_items_schema_and_filters(self, client, db, env):
+        meta = (await client.get(BASE)).json()
+        assert "costErp" not in json.dumps(meta["type_info"]["fields_schema"])
+        assert "field:costErp" not in meta["visitor_filters"]["allowed"]
+        filters = json.dumps({"costErp": ["internal"]})
+        data = await _cards(client, f"?attr_filters={filters}")
+        assert data["total"] == 2
+        assert "costErp" not in _by_name(data, "CRM")["attributes"]
 
 
 class TestRelationOptions:

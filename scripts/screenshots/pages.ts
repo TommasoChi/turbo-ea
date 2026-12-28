@@ -8,6 +8,10 @@
  * `docs/assets/img/{locale}/`.
  */
 
+import type { Page, Route } from "playwright";
+import { createHash } from "node:crypto";
+import { makeDenseMetamodel } from "../../frontend/src/test/fixtures/denseMetamodel";
+import { codeItem, communityCatalog, communityItem } from "../../frontend/src/test/fixtures/community";
 import * as fs from "fs";
 import * as path from "path";
 import { fileURLToPath } from "url";
@@ -38,6 +42,8 @@ export type ScreenshotAction =
   | { type: "waitFor"; selector: string; timeout?: number };
 
 export interface PageDef {
+  fixture?: CaptureFixture;
+
   /** Unique identifier (used as fallback filename when locale name is missing). */
   id: string;
 
@@ -352,6 +358,77 @@ const reviewSync: ScreenshotAction[] = [
   { type: "click", selector: syncButton },
   { type: "requireVisible", selector: proposal },
 ];
+
+type CaptureFixture = (page: Page, base: string, capture: () => Promise<boolean>) => Promise<boolean>;
+
+// Match only the demo origin. Other requests still pass through the context's
+// origin guard. A fixture never grants trust, installs or modifies anything.
+function scopedFixture(matches: (url: URL) => boolean, respond: (url: URL, route: Route) => Promise<void>): CaptureFixture {
+  return async (page, base, capture) => {
+    const origin = new URL(base).origin;
+    const match = (url: URL) => url.origin === origin && matches(url);
+    const handler = (route: Route) => route.request().method() === "GET"
+      ? respond(new URL(route.request().url()), route)
+      : route.abort();
+    await page.route(match, handler);
+    try {
+      return await capture();
+    } finally {
+      await page.unroute(match, handler);
+    }
+  };
+}
+
+function extensionFixture(store: boolean, trust = false): CaptureFixture {
+  const root = "/api/v1/admin/extensions";
+  const item = {
+    key: "demo-metrics", name: "Portfolio metrics", description: "Portfolio health indicators.",
+    price: "", payment_link: "", version: "2.0.0", installed_version: "1.0.0",
+    free: true, update_available: true, entitlement_state: "free",
+  };
+  const publisher = codeItem();
+  const raw = Buffer.from(publisher.publisher_key!, "base64");
+  publisher.publisher_key_fingerprint = createHash("sha256").update(raw).digest("hex").match(/.{4}/g)!.join(" ");
+  const responses: Record<string, unknown> = {
+    [root]: [{ key: item.key, name: item.name, version: item.installed_version,
+      enabled: true, status: "installed", capabilities: [], entitlement: { state: "free" } }],
+    [root + "/license"]: { licensee: "Demo", customer_id: "demo", grace_days: 0, entitlements: [] },
+    [root + "/instance"]: { instance_id: "TEA-0123-4567-89AR" },
+    [root + "/store/catalog"]: { configured: store, reachable: store, store_url: "", items: store ? [item] : [] },
+    [root + "/store/changelog/" + item.key]: { version: item.version, from_version: item.installed_version,
+      notes: "New capacity indicators.", changelog_url: null },
+    [root + "/community/catalog"]: communityCatalog({
+      enabled: !store, in_app_trust: trust, repo_url: null,
+      items: store ? [] : trust ? [publisher] : [communityItem()],
+    }),
+    [root + "/community/publishers"]: { in_app_trust: trust, items: [] },
+    "/api/v1/settings/extension-store-status": { enabled: false, seeded: false, known_count: 0,
+      pending_updates: {}, last_new: 0, last_updates: 0, last_notified: 0 },
+  };
+  return scopedFixture(
+    url => url.pathname.startsWith(root) || url.pathname.startsWith("/api/v1/settings/extension-store-"),
+    (url, route) => Object.hasOwn(responses, url.pathname)
+      ? route.fulfill({ json: responses[url.pathname] })
+      : route.abort(),
+  );
+}
+
+function graphFixture(): CaptureFixture {
+  const { types, categories, edges } = makeDenseMetamodel();
+  const bootstrap = "/api/v1/settings/bootstrap";
+  return scopedFixture(
+    url => url.pathname === bootstrap || (url.searchParams.get("include_hidden") === "true"
+      && ["/api/v1/metamodel/types", "/api/v1/metamodel/relation-types"].includes(url.pathname)),
+    async (url, route) => {
+      if (url.pathname !== bootstrap) {
+        return route.fulfill({ json: url.pathname.endsWith("/types") ? types : edges });
+      }
+      const response = await route.fetch({ maxRedirects: 0 });
+      if (!response.ok()) return route.abort();
+      await route.fulfill({ response, json: { ...await response.json(), card_type_categories: categories } });
+    },
+  );
+}
 
 export const DOC_PAGES: PageDef[] = [
   // ── Dashboard ──────────────────────────────────────────────────────────
@@ -1676,6 +1753,8 @@ export const DOC_PAGES: PageDef[] = [
   // ── Metamodel Graph ─────────────────────────────────────────────────────
   {
     id: "38_metamodel_graph",
+    fixture: graphFixture(),
+    viewport: { width: 1600, height: 1000 },
     route: "/admin/metamodel",
     // Wait for the tablist itself: the page paints Papers before its async
     // load renders the Tabs, so a Paper wait can fire first and the tab
@@ -1684,6 +1763,7 @@ export const DOC_PAGES: PageDef[] = [
     actions: [
       { type: "wait", ms: 1200 },
       { type: "click", selector: TAB_METAMODEL_GRAPH },
+      { type: "requireVisible", selector: "svg g.mm-edge >> nth=17" },
       { type: "wait", ms: 600 },
     ],
     filenames: {
@@ -2876,19 +2956,9 @@ export const DOC_PAGES: PageDef[] = [
   // ── Admin: Extensions (Store + Installed) ──────────────────────────────
   {
     id: "93_admin_extensions_store",
-    // Store is the default tab once localStorage is cleared (capturePage does
-    // that), so no click is needed. The catalogue is fetched server-side from
-    // the public store; an air-gapped instance shows the offline hint instead.
-    route: "/admin/extensions",
-    waitFor: ".MuiCardActionArea-root, .MuiAlert-root",
-    actions: [
-      { type: "wait", ms: 2500 },
-      // Scroll past the page intro so the tabs, category chips and the first
-      // sections of tiles are in frame (anchored on the tab bar, since the
-      // intro's height varies with the language).
-      { type: "scroll", target: "[role='tablist']", align: "start" },
-      { type: "wait", ms: 400 },
-    ],
+    fixture: extensionFixture(true),
+    route: "/admin/extensions?tab=store",
+    actions: [{ type: "requireVisible", selector: '[data-testid="store-tile-state"]' }],
     filenames: {
       en: "93_admin_extensions_store",
       de: "93_admin_erweiterungen_store",
@@ -2902,10 +2972,10 @@ export const DOC_PAGES: PageDef[] = [
   },
   {
     id: "93a_admin_extensions_installed",
-    // The instance-ID chip sits in the page header, above both tabs.
+    fixture: extensionFixture(false),
     route: "/admin/extensions?tab=installed",
-    waitFor: "[role='tablist']",
-    actions: [{ type: "wait", ms: 1500 }],
+    actions: [{ type: "requireVisible", selector: '#community-heading' }],
+    viewport: { width: 1440, height: 1200 },
     filenames: {
       en: "93a_admin_extensions_installed",
       de: "93a_admin_erweiterungen_installiert",
@@ -2915,6 +2985,47 @@ export const DOC_PAGES: PageDef[] = [
       pt: "93a_admin_extensoes_instaladas",
       zh: "93a_admin_extensions_installed",
       ru: "93a_admin_rasshireniya_ustanovlennye",
+    },
+  },
+
+  {
+    id: "93b_update_all",
+    fixture: extensionFixture(true),
+    route: "/admin/extensions?tab=store",
+    waitFor: '[data-testid="store-tile-state"]',
+    actions: [
+      { type: "click", selector: 'button:has-text("upgrade")' },
+      { type: "requireVisible", selector: '[role="dialog"]:has-text("Portfolio metrics")' },
+    ],
+    filenames: {
+      en: "93b_update_all",
+      de: "93b_alle_aktualisieren",
+      fr: "93b_tout_mettre_a_jour",
+      es: "93b_actualizar_todo",
+      it: "93b_aggiorna_tutto",
+      pt: "93b_atualizar_tudo",
+      zh: "93b_gengxin_quanbu",
+      ru: "93b_obnovit_vse",
+    },
+  },
+  {
+    id: "93c_publisher_confirmation",
+    fixture: extensionFixture(false, true),
+    route: "/admin/extensions?tab=installed",
+    waitFor: "#community-heading",
+    actions: [
+      { type: "click", selector: 'section[aria-labelledby="community-heading"] button:has-text("key")' },
+      { type: "requireVisible", selector: '[role="dialog"] [data-testid="trust-fingerprint"]' },
+    ],
+    filenames: {
+      en: "93c_publisher_confirmation",
+      de: "93c_publisher_bestaetigen",
+      fr: "93c_confirmation_editeur",
+      es: "93c_confirmacion_editor",
+      it: "93c_conferma_editore",
+      pt: "93c_confirmacao_editor",
+      zh: "93c_queren_fabuzhe",
+      ru: "93c_podtverzhdenie_izdatelya",
     },
   },
 

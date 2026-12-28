@@ -503,7 +503,9 @@ Beispielsweise würde ein „SaaS kaufen"-Prinzip dazu führen, dass die KI On-P
 
 ![Visualisierung des Metamodell-Graphen](../assets/img/de/38_metamodell_graph.png)
 
-Der **Metamodell-Graph**-Tab zeigt ein visuelles SVG-Diagramm aller Kartentypen und ihrer Beziehungstypen. Dies ist eine schreibgeschützte Visualisierung, die Ihnen hilft, die Verbindungen in Ihrem Metamodell auf einen Blick zu verstehen.
+Der **Metamodell-Graph** gruppiert sichtbare Typen nach Kategorie. Folgen Sie einem Pfeil zum Ziel, um die Beziehung zu lesen. Verbindungen können Ebenen kreuzen, über einer Reihe verlaufen oder zum selben Typ zurückführen; parallele Verbindungen haben eigene Beschriftungen.
+
+Zeigen Sie auf einen Typ, um seine Verbindungen hervorzuheben, oder auf eine Beschriftung, um einer Linie zu folgen. Scrollen Sie durch das Modell. Mit **Tab** fokussieren Sie einen Typ, mit **Enter** oder **Leertaste** öffnen Sie Details. Lange Namen und Verben können gekürzt sein; der Tooltip zeigt den vollständigen Text.
 
 <div id="compliance-regulierungen" markdown="1">
 

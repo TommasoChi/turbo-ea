@@ -385,6 +385,21 @@ def _real_commits_are_cleaned_up(request):
     assert not left, f"{request.node.nodeid} committed rows it did not delete, in: {left}"
 
 
+@pytest.fixture(scope="session")
+def _empty_trust_store(tmp_path_factory):
+    return tmp_path_factory.mktemp("trust_store") / "publishers.json"
+
+
+@pytest.fixture(autouse=True)
+def _isolate_trust_store(_empty_trust_store, monkeypatch):
+    """No test reads or writes the real ``data/extension_trust``: the publishers
+    trusted in the app start empty. A test that trusts one calls
+    ``teax_helpers.use_trust_store`` for a file of its own."""
+    from app.core import extension_trust_store
+
+    monkeypatch.setattr(extension_trust_store, "TRUST_STORE_PATH", _empty_trust_store)
+
+
 @pytest.fixture(autouse=True)
 def _disable_rate_limiter():
     """Disable slowapi rate limiting during tests to avoid 429 responses."""

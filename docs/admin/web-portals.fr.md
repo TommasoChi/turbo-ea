@@ -139,6 +139,14 @@ Le **mode SSO** réutilise l'authentification unique déjà configurée sous **A
 !!! note
     **Se connecter via SSO** n'est disponible qu'une fois l'authentification unique configurée. Il réutilise la même URI de redirection que la connexion normale (`/auth/callback`) auprès de votre fournisseur d'identité, donc **aucune configuration supplémentaire n'est nécessaire** — si la connexion fonctionne, le SSO du portail fonctionne. Les visiteurs disposant d'une session active auprès du fournisseur d'identité sont connectés automatiquement, sans clic. Dépublier un portail révoque immédiatement l'accès dans tous les modes.
 
+### Bonne pratique : limiter qui peut atteindre un portail
+
+Un portail publie des données de votre référentiel d'architecture : décidez donc qui peut l'atteindre de la même façon que pour Turbo EA lui-même (voir [Exposition réseau](../getting-started/setup.md#exposition-reseau)).
+
+- **Gardez un portail au contenu interne sur votre réseau interne.** Ne laissez que les appareils d'entreprise approuvés y accéder, via votre VPN ou une passerelle d'accès zero trust, avec des règles réseau en amont de Turbo EA.
+- **Choisissez « Se connecter via SSO » pour tout ce qui n'est pas destiné à tout le monde.** Les règles réseau et le SSO se complètent ; aucun ne remplace l'autre.
+- **N'ouvrez un portail à Internet en mode « Toute personne disposant du lien » que pour un contenu que vous publieriez sur votre site web.** Dans ce mode, le lien est la seule protection : quiconque le possède peut lire le portail.
+
 ## Création d'un portail
 
 1. Naviguez vers **Admin > Paramètres > Portails web**
@@ -231,7 +239,9 @@ Les portails sont accessibles à :
 https://votre-domaine-turbo-ea/portal/{slug}
 ```
 
-Aucune connexion n'est requise. Les visiteurs peuvent parcourir la liste des fiches, rechercher et consulter les détails des fiches -- mais seules les propriétés que vous avez activées sont affichées.
+Un portail **public** ne nécessite aucune connexion. Sur un portail **protégé par SSO**, les visiteurs sont d’abord invités à se connecter. Dans les deux cas, ils peuvent parcourir la liste des fiches, effectuer des recherches et consulter les détails des fiches. Seules les propriétés que vous avez activées sont visibles.
+
+Dans un portail **Liste de fiches**, la recherche porte sur le nom et sur la description lorsque la ligne **Description** est activée. L’alias ne modifie jamais les résultats publics, leur ordre ou leur pagination. Seule la vue publiée est disponible. Si un opérateur désactive le module d’un tableau, ses données et métadonnées renvoient 404 jusqu’à sa réactivation.
 
 !!! note
     Les portails sont en lecture seule. Les visiteurs ne peuvent pas modifier, commenter ou interagir avec les fiches. Les commentaires et l'historique ne sont jamais exposés sur les portails. Les parties prenantes ne sont affichées que tant que la ligne **Parties prenantes** est activée, et uniquement sous la forme d'un rôle et d'un nom d'affichage — jamais l'identifiant ni l'adresse e-mail d'un utilisateur.

@@ -503,7 +503,9 @@ Par exemple, un principe « Acheter du SaaS » amènerait l'IA à signaler les a
 
 ![Visualisation du graphe du métamodèle](../assets/img/fr/38_graphe_metamodele.png)
 
-L'onglet **Graphe du métamodèle** affiche un diagramme SVG visuel de tous les types de fiches et de leurs types de relations. C'est une visualisation en lecture seule qui vous aide à comprendre les connexions de votre métamodèle en un coup d'oeil.
+Le **graphe du métamodèle** regroupe les types visibles par catégorie. Suivez une flèche vers sa cible pour lire la relation. Les liens peuvent traverser des couches, passer au-dessus d’une rangée ou revenir sur le même type ; les liens parallèles ont des étiquettes distinctes.
+
+Survolez un type pour mettre ses liens en évidence ou une étiquette pour suivre une ligne. Faites défiler le modèle. Utilisez **Tab** pour sélectionner un type et **Entrée** ou **Espace** pour ouvrir ses détails. Les noms et verbes longs peuvent être abrégés ; l’infobulle contient le libellé complet.
 
 <div id="reglementations-de-conformite" markdown="1">
 

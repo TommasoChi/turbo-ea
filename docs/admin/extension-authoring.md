@@ -36,3 +36,7 @@ See [trust and installation](extensions.md#self-built-extensions) and the [devel
 ## Publishing to the community library
 
 Publishing is optional and separate from internal installation. The public library makes a version available 48 hours after acceptance. An administrator must enable the catalogue explicitly. A data pack can only add permitted data. Code from a publisher requires separate trust for that publisher. See [Community library](extensions.md#community-library).
+
+Sign full extensions with your own key. The identifier `local-<publisher>--<name>` binds the package to its publisher. Ask the operator to register `<publisher>=<key>` in `EXTENSION_LOCAL_PUBLIC_KEYS` or, if page grants are enabled, share your fingerprint through an independent channel. The administrator checks it before [trusting the publisher](extensions.md#trusting-a-publisher). Authorisation and installation require separate decisions.
+
+Check the Community configuration, key and fingerprint if signature verification fails. Withdrawal can prevent distribution through the catalogue. Removing trust prevents new installations and updates using that key. The backend verifies signatures again on restart and keeps the data of extensions it cannot load.

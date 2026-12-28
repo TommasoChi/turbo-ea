@@ -137,9 +137,9 @@ class TestCallAiTakesNoSession:
         ),
         pytest.param(
             "app/services/extensions/community_catalog.py",
-            "download",
+            "fresh_entry",
             "fetch_index(",
-            id="community-download-fetch-index",
+            id="community-fresh-entry-fetch-index",
         ),
         pytest.param(
             "app/services/extensions/community_catalog.py",
@@ -227,7 +227,7 @@ def test_manual_store_check_releases_the_request_session_first():
     ids=["community-catalogue-list", "install-from-community"],
 )
 def test_community_routes_release_the_request_session_first(func: str, slow_call: str):
-    """Both community routes download (the index, a bundle) through the service,
+    """The community routes download (the index, a bundle) through the service,
     which opens its own short sessions; the request's connection is handed back
     first, after the permission check."""
     body = _function_source("app/api/v1/extensions.py", func)
@@ -237,6 +237,16 @@ def test_community_routes_release_the_request_session_first(func: str, slow_call
         f"{func} must `await db.commit()` before {slow_call} — get_db would otherwise "
         "pin the connection for the whole download."
     )
+
+
+@pytest.mark.source_scan
+def test_grant_releases_the_request_session_before_fetching_the_key():
+    route = _function_source("app/api/v1/extensions.py", "trust_community_publisher")
+    assert route.index("await PermissionService.require_permission(") < route.index(
+        "await publisher_actions.grant("
+    )
+    body = _function_source("app/services/extensions/publisher_actions.py", "grant")
+    assert body.index("await db.commit()") < body.index("await publisher_trust.prepare_trust(")
 
 
 def test_workspace_upload_releases_the_request_session_before_spooling():
@@ -692,3 +702,14 @@ def test_the_translation_job_calls_the_llm_outside_any_session():
         source = _function_source(module, helper)
         assert "async with _session() as db:" in source, helper
         assert "call_llm" not in source and "_call(" not in source, helper
+
+
+@pytest.mark.source_scan
+def test_publisher_listing_releases_session_before_thread_file_read():
+    body = _function_source("app/services/extensions/publisher_actions.py", "list_publishers")
+    read_at = body.index("await asyncio.to_thread(publisher_trust.trusted)")
+    assert (
+        body.index("await publisher_trust.installed_by_publisher(db)")
+        < body.index("await db.commit()")
+        < read_at
+    )
