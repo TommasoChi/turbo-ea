@@ -158,8 +158,10 @@ test.describe("process revision link dots", () => {
     await expect(dots(page)).toHaveCount(2);
     // The viewer can rebuild its overlays, and the API may return either organization order.
     const groupedOrganizations = (scope: Page | Locator) =>
-      dot(scope, `${names.organizationA}, ${names.organizationB}`).or(
-        dot(scope, `${names.organizationB}, ${names.organizationA}`),
+      dots(scope).and(
+        dot(scope, `${names.organizationA}, ${names.organizationB}`).or(
+          dot(scope, `${names.organizationB}, ${names.organizationA}`),
+        ),
       );
     await expect(groupedOrganizations(page)).toBeVisible();
     await page.screenshot({
