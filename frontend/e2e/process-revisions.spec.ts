@@ -156,15 +156,14 @@ test.describe("process revision link dots", () => {
   }, testInfo) => {
     await openFlow(page);
     await expect(dots(page)).toHaveCount(2);
-    // Organization display order comes from the API, rather than a DB ordering assumption.
-    const titles = await dots(page).evaluateAll((nodes) =>
-      nodes.map((node) => node.getAttribute("title") ?? ""),
-    );
-    expect(
-      titles.some(
-        (title) => title.includes(names.organizationA) && title.includes(names.organizationB),
-      ),
-    ).toBe(true);
+    // The viewer can rebuild its overlays, and the API may return either organization order.
+    const groupedOrganizations = (scope: Page | Locator) =>
+      dots(scope).and(
+        dot(scope, `${names.organizationA}, ${names.organizationB}`).or(
+          dot(scope, `${names.organizationB}, ${names.organizationA}`),
+        ),
+      );
+    await expect(groupedOrganizations(page)).toBeVisible();
     await page.screenshot({
       path: testInfo.outputPath("published-inline-desktop-1600.png"),
       fullPage: true,
@@ -174,6 +173,7 @@ test.describe("process revision link dots", () => {
     await expect(dialog.getByText(revisionName(published)).first()).toBeVisible();
     await expect(dots(dialog)).toHaveCount(2);
     await expect(dot(dialog, names.data)).toBeVisible();
+    await expect(groupedOrganizations(dialog)).toBeVisible();
     await page.screenshot({ path: testInfo.outputPath("published-fullscreen-desktop-1600.png") });
   });
 

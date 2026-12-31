@@ -153,11 +153,19 @@ async def test_long_strings_are_clipped_to_their_columns():
         category="auth",
         subject_email="a" * 400,
         target=("t" * 80, "i" * 150, "l" * 300),
+        request_metadata={
+            "origin": "o" * 20 + "!",
+            "user_agent": "u" * 255 + "!",
+            "impersonated_role": "r" * 100 + "!",
+        },
     )
     assert len(entry.subject_email) == 255
     assert len(entry.target_type) == 50
     assert len(entry.target_id) == 100
     assert len(entry.target_label) == 255
+    assert entry.origin == "o" * 20
+    assert entry.user_agent == "u" * 255
+    assert entry.impersonated_role == "r" * 100
 
 
 async def test_details_are_redacted_and_made_json_safe():

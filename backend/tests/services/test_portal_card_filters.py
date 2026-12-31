@@ -12,6 +12,7 @@ import json
 import uuid
 from decimal import Decimal
 from types import SimpleNamespace
+from unittest.mock import patch
 
 import pytest
 from sqlalchemy import select
@@ -1522,7 +1523,16 @@ class TestPublicSearch:
 
     @pytest.mark.parametrize("shows_description", [True, False])
     def test_reads_the_name_and_never_the_alias(self, shows_description):
-        for clause in pcf.public_search("crm", shows_description=shows_description):
+        with (
+            patch.object(pcf, "card_search_filter", wraps=pcf.card_search_filter) as search_filter,
+            patch.object(pcf, "card_search_rank", wraps=pcf.card_search_rank) as search_rank,
+        ):
+            clauses = pcf.public_search("crm", shows_description=shows_description)
+
+        # Both helpers include aliases by default. Public search must opt out explicitly.
+        assert search_filter.call_args.kwargs["alias"] is False
+        assert search_rank.call_args.kwargs["alias"] is False
+        for clause in clauses:
             sql = self._sql(clause)
             assert "cards.name" in sql
             assert "cards.alias" not in sql

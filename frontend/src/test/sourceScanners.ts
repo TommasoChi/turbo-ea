@@ -126,16 +126,12 @@ function inNonColourString(sf: ts.SourceFile, pos: number): boolean {
 
 /** `line: match` for every raw colour outside a comment. */
 export function rawColours(fileName: string, source: string): string[] {
+  const candidates = [...source.matchAll(HEX), ...source.matchAll(RGB)];
+  if (candidates.length === 0) return [];
+
   const sf = parse(fileName, source);
-  const hits: { pos: number; text: string }[] = [];
-  for (const re of [HEX, RGB]) {
-    for (const m of source.matchAll(re)) {
-      if (!inComment(sf, m.index) && !inNonColourString(sf, m.index)) {
-        hits.push({ pos: m.index, text: m[0] });
-      }
-    }
-  }
-  return hits
-    .sort((a, b) => a.pos - b.pos)
-    .map(({ pos, text }) => `${sf.getLineAndCharacterOfPosition(pos).line + 1}: ${text}`);
+  return candidates
+    .filter((m) => !inComment(sf, m.index) && !inNonColourString(sf, m.index))
+    .sort((a, b) => a.index - b.index)
+    .map((m) => `${sf.getLineAndCharacterOfPosition(m.index).line + 1}: ${m[0]}`);
 }
