@@ -22,7 +22,7 @@ dependencies = [
     # directly, so both take the newest version a range allows. Lift the cap
     # once a fastapi release calls the 1.46 signature, after running the suite
     # on it.
-    "opentelemetry-api>=1.44.0,<1.47",
+    "opentelemetry-api>=1.44.0,<1.46",
     "uvicorn[standard]>=0.32.0",
     "sqlalchemy[asyncio]>=2.0.36",
     "asyncpg>=0.30.0",
@@ -67,10 +67,9 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = [
-    # Capped below 9.2: pytest 9.2.0 removed `Node._nodeid`, which mutmut 3.8.0
-    # reads while collecting per-test stats, so every mutation job that meets a
-    # new test crashes. Lift the cap together with a mutmut bump that reads it.
-    "pytest>=8.0.0,<9.3",
+    # pytest 9.2 removed Node._nodeid. Verify fresh mutmut statistics in both
+    # Python suites before lifting this cap.
+    "pytest>=8.0.0,<9.2",
     "pytest-asyncio>=0.24.0",
     "pytest-cov>=5.0.0",
     "pytest-xdist>=3.5.0",
