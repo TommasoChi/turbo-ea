@@ -555,7 +555,7 @@ DAST runs independently of the PR checks. The workflow removes its temporary sta
 └───────────────────────────────────────────────────────────┘
 ```
 
-**DrawIO** is self-hosted inside the frontend Docker image (cloned at build time from `jgraph/drawio` v32.7.10) and served under `/drawio/` by Nginx.
+**DrawIO** is self-hosted inside the frontend Docker image (cloned at build time from `jgraph/drawio` v33.0.9) and served under `/drawio/` by Nginx.
 
 ---
 
